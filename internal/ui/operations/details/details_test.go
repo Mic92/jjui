@@ -458,7 +458,7 @@ func TestOperation_createListItems(t *testing.T) {
 		{status: Added, name: "added.txt", fileName: jj.NewFileName("added.txt")},
 		{status: Deleted, name: "deleted.txt", fileName: jj.NewFileName("deleted.txt")},
 		{status: Modified, name: "three.txt", fileName: jj.NewFileName("three.txt"), conflict: true, conflictSides: 3},
-		{status: Renamed, name: "src/{ol => rename}d.txt", fileName: jj.NewFileName("src/renamed.txt")},
+		{status: Renamed, name: "src/{ol => rename}d.txt", fileName: jj.NewFileName("src/renamed.txt"), renamedFrom: "src/old.txt"},
 		{status: Copied, name: "copied.txt", fileName: jj.NewFileName("copied.txt")},
 		{status: Unchanged, name: "two.txt", fileName: jj.NewFileName("two.txt"), conflict: true, conflictSides: 2},
 	}, got)
@@ -489,7 +489,20 @@ func TestOperationDisplaysWorkingDirectoryRelativeNamesButSelectsRepositoryPath(
 	assert.Equal(t, "internal/ui/details.go", items[0].fileName.Path())
 
 	operation.setItems(items)
-	operation.navigate(1, false)
+	operation.navigate(2, false)
 	selected := operation.Selection().Highlighted.(common.SelectedFile)
 	assert.Equal(t, "internal/ui/details.go", selected.File.Path())
+}
+
+func TestOperation_AnswersTheStatesItsBindingsAskFor(t *testing.T) {
+	commandRunner := test.NewTestCommandRunner(t)
+	t.Cleanup(commandRunner.Verify)
+	operation := loadOperation(t, commandRunner, statusOutput)
+
+	for _, name := range []string{
+		"details.has_file", "details.has_selection", "details.on_directory", "details.tree",
+	} {
+		_, ok := operation.QueryState(name)
+		assert.True(t, ok, name)
+	}
 }

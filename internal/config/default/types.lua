@@ -398,7 +398,9 @@ function wait_refresh() end
 ---@field absorb fun()
 ---@field add_to_revset fun()
 ---@field cancel fun()
+---@field collapse_all fun()
 ---@field diff fun()
+---@field expand_all fun()
 ---@field filter fun()
 ---@field invert_selection fun()
 ---@field leave fun()
@@ -412,7 +414,9 @@ function wait_refresh() end
 ---@field split fun()
 ---@field split_parallel fun()
 ---@field squash fun()
+---@field toggle_collapse fun()
 ---@field toggle_select fun()
+---@field toggle_tree fun()
 
 ---@class jjui.revisions.details.confirmation
 ---@field apply fun(args?: {force?: boolean})

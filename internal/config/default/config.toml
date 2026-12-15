@@ -34,6 +34,10 @@ bindings_profile = ":builtin"
 [revisions.inline_describe]
   first_line_limit = 0 # colours characters of the first line past this many, e.g. 50; 0 turns it off
 
+[revisions.details]
+  tree = true   # group changed files by directory; false lists full paths
+  icons = false # show Nerd Font file icons
+
 [preview]
   position = "auto"
   show_at_start = false

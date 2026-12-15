@@ -70,6 +70,24 @@ type DetailsToggleSelect struct{}
 
 func (DetailsToggleSelect) isIntent() {}
 
+//jjui:bind scope=revisions.details action=toggle_tree
+type DetailsToggleTree struct{}
+
+func (DetailsToggleTree) isIntent() {}
+
+//jjui:bind scope=revisions.details action=toggle_collapse when="revisions.details.on_directory"
+type DetailsToggleCollapse struct{}
+
+func (DetailsToggleCollapse) isIntent() {}
+
+//jjui:bind scope=revisions.details action=collapse_all set=Collapse:true when="revisions.details.tree"
+//jjui:bind scope=revisions.details action=expand_all when="revisions.details.tree"
+type DetailsCollapseAll struct {
+	Collapse bool
+}
+
+func (DetailsCollapseAll) isIntent() {}
+
 //jjui:bind scope=revisions.details action=invert_selection
 type DetailsInvertSelection struct{}
 

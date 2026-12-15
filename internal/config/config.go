@@ -238,6 +238,14 @@ type RevisionsConfig struct {
 	Abandon        AbandonConfig        `toml:"abandon"`
 	Workspace      WorkspaceConfig      `toml:"workspace"`
 	InlineDescribe InlineDescribeConfig `toml:"inline_describe"`
+	Details        DetailsConfig        `toml:"details"`
+}
+
+type DetailsConfig struct {
+	// Tree groups the changed files by directory instead of listing full paths.
+	Tree bool `toml:"tree"`
+	// Icons shows a Nerd Font glyph next to each file and directory.
+	Icons bool `toml:"icons"`
 }
 
 type InlineDescribeConfig struct {

@@ -634,7 +634,7 @@ func (m *Model) HandleIntent(intent intents.Intent) (tea.Cmd, bool) {
 		}
 		// A file focused in the details list opens directly.
 		var path jj.FileName
-		if file, ok := m.context.Selection().Highlighted.(common.SelectedFile); ok && file.CommitId == rev.CommitId {
+		if file, ok := m.context.Selection().Highlighted.(common.SelectedFile); ok && file.CommitId == rev.CommitId && !strings.HasSuffix(file.File.Path(), "/") {
 			path = file.File
 		}
 		model := file_view.New(m.context, rev, path)

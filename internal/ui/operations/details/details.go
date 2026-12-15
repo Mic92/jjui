@@ -308,6 +308,15 @@ func (s *Operation) HandleIntent(intent intents.Intent) (tea.Cmd, bool) {
 			s.navigate(1, false)
 		}
 		return nil, true
+	case intents.DetailsToggleTree:
+		s.toggleTree()
+		return nil, true
+	case intents.DetailsToggleCollapse:
+		s.toggleCollapse()
+		return nil, true
+	case intents.DetailsCollapseAll:
+		s.setAllCollapsed(intent.Collapse)
+		return nil, true
 	case intents.DetailsInvertSelection:
 		s.invertSelection()
 		return nil, true
@@ -487,6 +496,11 @@ func (s *Operation) QueryState(name string) (any, bool) {
 	switch name {
 	case "details.has_file":
 		return s.current() != nil, true
+	case "details.on_directory":
+		current := s.current()
+		return current != nil && current.dir && s.showsTree(), true
+	case "details.tree":
+		return s.showsTree(), true
 	case "details.has_selection":
 		return len(s.getSelectedFiles(true)) > 0, true
 	}
@@ -539,6 +553,7 @@ func (s *Operation) createListItems(content string) []*item {
 				status:        fileStatus,
 				name:          summary.Display(s.context.Location, s.context.WorkingDirectory),
 				fileName:      summary.FileName,
+				renamedFrom:   summary.RenameFrom.Display(s.context.Location, s.context.WorkingDirectory),
 				conflict:      fields.conflicted,
 				conflictSides: fields.sides,
 			}

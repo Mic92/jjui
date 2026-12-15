@@ -23,9 +23,22 @@ type item struct {
 	fileName      jj.FileName
 	conflict      bool
 	conflictSides int
+	// renamedFrom is the display path a renamed or copied file came from.
+	renamedFrom string
+
+	// dir marks a directory row of the tree; its fileName ends in a slash so jj treats it as a recursive fileset.
+	dir      bool
+	children []*item
+	// label is the part of the path not already shown by the parent row.
+	label string
+	depth int
 }
 
 func (f item) Title() string {
+	return fmt.Sprintf("%s %s", f.statusChar(), f.name)
+}
+
+func (f item) statusChar() string {
 	status := "M"
 	switch f.status {
 	case Added:
@@ -42,6 +55,6 @@ func (f item) Title() string {
 		status = " "
 	}
 
-	return fmt.Sprintf("%s %s", status, f.name)
+	return status
 }
 func (f item) Description() string { return "" }

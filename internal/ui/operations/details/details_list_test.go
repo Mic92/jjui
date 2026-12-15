@@ -20,18 +20,20 @@ func newTestDetailsList(checked ...string) *DetailsList {
 	for _, c := range checked {
 		set[c] = true
 	}
-	return NewDetailsList(
+	list := NewDetailsList(
 		func(f jj.FileName) bool { return set[f.Path()] },
 		func(f jj.FileName) { set[f.Path()] = !set[f.Path()] },
 	)
+	list.tree = false
+	return list
 }
 
 func TestDetailsList_RenderFileListShowsCheckedAndUncheckedHints(t *testing.T) {
 	list := newTestDetailsList("checked.txt")
-	list.files = []*item{
+	list.setItems([]*item{
 		{status: Modified, name: "checked.txt", fileName: jj.NewFileName("checked.txt")},
 		{status: Added, name: "unchecked.txt", fileName: jj.NewFileName("unchecked.txt")},
-	}
+	})
 	list.cursor = 1
 	list.selectedHint = "stays as is"
 	list.unselectedHint = "moves to the new revision"

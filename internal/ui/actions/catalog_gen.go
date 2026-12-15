@@ -562,8 +562,12 @@ func ResolveIntent(scope string, action keybindings.Action, args map[string]any)
 			return intents.DetailsAddToRevset{}, true
 		case keybindings.Action("revisions.details.cancel"):
 			return intents.DetailsClose{}, true
+		case keybindings.Action("revisions.details.collapse_all"):
+			return intents.DetailsCollapseAll{Collapse: true}, true
 		case keybindings.Action("revisions.details.diff"):
 			return intents.DetailsDiff{}, true
+		case keybindings.Action("revisions.details.expand_all"):
+			return intents.DetailsCollapseAll{}, true
 		case keybindings.Action("revisions.details.filter"):
 			return intents.DetailsOpenFilter{}, true
 		case keybindings.Action("revisions.details.invert_selection"):
@@ -590,8 +594,12 @@ func ResolveIntent(scope string, action keybindings.Action, args map[string]any)
 			return intents.DetailsSplit{IsParallel: true}, true
 		case keybindings.Action("revisions.details.squash"):
 			return intents.DetailsSquash{}, true
+		case keybindings.Action("revisions.details.toggle_collapse"):
+			return intents.DetailsToggleCollapse{}, true
 		case keybindings.Action("revisions.details.toggle_select"):
 			return intents.DetailsToggleSelect{}, true
+		case keybindings.Action("revisions.details.toggle_tree"):
+			return intents.DetailsToggleTree{}, true
 		}
 	case ScopeDetailsConfirmation:
 		switch action {
