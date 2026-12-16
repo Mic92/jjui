@@ -809,15 +809,35 @@ func TestCopyCommentsCopiesAllCommentsAndShowsConfirmation(t *testing.T) {
 
 	cmd, handled := model.HandleIntent(intents.CommentCopy{})
 	require.True(t, handled)
-	require.NotNil(t, cmd)
-	flash, ok := cmd().(intents.AddMessage)
-	require.True(t, ok)
+	flash, terminal := copyResult(t, cmd)
 	assert.Equal(t, formatCommentsMarkdown(model.comments.All()), copied)
+	assert.Equal(t, copied, terminal, "the terminal gets the same text through OSC 52")
 	assert.Equal(t, "Copied 1 comment", flash.Text)
 	assert.NoError(t, flash.Err)
 }
 
-func TestCopyCommentsReportsClipboardError(t *testing.T) {
+// copyResult runs a copy and returns its message and what went to the terminal.
+func copyResult(t *testing.T, cmd tea.Cmd) (intents.AddMessage, string) {
+	t.Helper()
+	require.NotNil(t, cmd)
+	batch, ok := cmd().(tea.BatchMsg)
+	require.True(t, ok)
+	var flash intents.AddMessage
+	terminal := ""
+	for _, part := range batch {
+		switch msg := part().(type) {
+		case intents.AddMessage:
+			flash = msg
+		default:
+			if fmt.Sprintf("%T", msg) == "tea.setClipboardMsg" {
+				terminal = fmt.Sprint(msg)
+			}
+		}
+	}
+	return flash, terminal
+}
+
+func TestCopyCommentsStillReachesTheTerminalWithoutAClipboardProgram(t *testing.T) {
 	model := New(nil, "")
 	expectedErr := errors.New("clipboard unavailable")
 	model.clipboardWriter = func(string) error {
@@ -827,11 +847,10 @@ func TestCopyCommentsReportsClipboardError(t *testing.T) {
 
 	cmd, handled := model.HandleIntent(intents.CommentCopy{})
 	require.True(t, handled)
-	require.NotNil(t, cmd)
-	message, ok := cmd().(intents.AddMessage)
-	require.True(t, ok)
-	assert.Equal(t, "Failed to copy comment: clipboard unavailable", message.Text)
-	assert.ErrorIs(t, message.Err, expectedErr)
+	message, terminal := copyResult(t, cmd)
+	assert.Equal(t, "Copied 1 comment through the terminal only: clipboard unavailable", message.Text)
+	assert.NotEmpty(t, terminal)
+	assert.NoError(t, message.Err, "the terminal may well have taken it")
 }
 
 func TestCopyCommentsReportsNoComments(t *testing.T) {

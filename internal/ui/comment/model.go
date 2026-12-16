@@ -404,15 +404,16 @@ func (m *Model) handleIntent(intent intents.Intent) (tea.Cmd, bool) {
 		}
 		m.copiedVersion = m.comments.version
 		text := formatCommentsMarkdown(comments)
-		return func() tea.Msg {
+		// The terminal gets the text as well (OSC 52). Over ssh it is the
+		// only clipboard that is the one in front of the user.
+		return tea.Batch(tea.SetClipboard(text), func() tea.Msg {
+			copied := fmt.Sprintf("Copied %d %s", len(comments), label)
 			if err := m.clipboardWriter(text); err != nil {
-				return intents.AddMessage{
-					Text: fmt.Sprintf("Failed to copy %s: %v", label, err),
-					Err:  err,
-				}
+				// Whether the terminal took it cannot be known, so say how it went out.
+				return intents.AddMessage{Text: fmt.Sprintf("%s through the terminal only: %v", copied, err)}
 			}
-			return intents.AddMessage{Text: fmt.Sprintf("Copied %d %s", len(comments), label)}
-		}, true
+			return intents.AddMessage{Text: copied}
+		}), true
 	}
 	return nil, false
 }
