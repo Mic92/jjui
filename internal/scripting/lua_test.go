@@ -534,6 +534,15 @@ func TestPreviewSizeStateGetter(t *testing.T) {
 	assert.Equal(t, lua.LNumber(70), vals[0])
 }
 
+func TestPreviewVisibleStateGetter(t *testing.T) {
+	ctx := &uicontext.MainContext{}
+	ctx.SetStateProvider(&testStateProvider{states: map[string]any{"ui.preview.visible": true}})
+
+	vals := runScriptAndGetGlobals(t, ctx, `result = jjui.ui.preview.visible()`, "result")
+
+	assert.Equal(t, lua.LTrue, vals[0])
+}
+
 func TestContext_Object(t *testing.T) {
 	ctx := contextWithSelection(uicontext.SelectedRevision{
 		ChangeId: "abc", CommitId: "def",

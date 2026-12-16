@@ -671,6 +671,7 @@ function wait_refresh() end
 ---@field toggle fun()
 ---@field toggle_bottom fun()
 ---@field size fun(): number|nil
+---@field visible fun(): boolean|nil
 
 ---@class jjui.undo
 ---@field apply fun()

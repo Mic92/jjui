@@ -429,6 +429,10 @@ func registerAPI(L *lua.LState, ctx *uicontext.MainContext) {
 		value, ok := ctx.QueryState("ui.preview.size")
 		return pushQueriedState(L, value, ok)
 	}))
+	ensureScopeTable(L, root, "ui.preview").RawSetString("visible", L.NewFunction(func(L *lua.LState) int {
+		value, ok := ctx.QueryState("ui.preview.visible")
+		return pushQueriedState(L, value, ok)
+	}))
 	L.SetGlobal("jjui", root)
 
 	// but also expose at the top level for convenience

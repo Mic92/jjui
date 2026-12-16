@@ -1476,6 +1476,7 @@ func generateLuaTypesSource(actionIDs []string, argSchemas map[string]map[string
 		}
 		if scope.fullName == "ui.preview" {
 			b.WriteString("---@field size fun(): number|nil\n")
+			b.WriteString("---@field visible fun(): boolean|nil\n")
 		}
 		b.WriteString("\n")
 	}
