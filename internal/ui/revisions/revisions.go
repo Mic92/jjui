@@ -1222,7 +1222,7 @@ func (m *Model) startSquash(intent intents.OpenSquash) tea.Cmd {
 		return nil
 	}
 
-	op := squash.NewOperation(m.context, selected, m.SelectedRevision(), squash.WithFiles(intent.Files))
+	op := squash.NewOperation(m.context, selected, m.SelectedRevision(), squash.WithFiles(intent.Files), squash.WithHunks(intent.Hunks))
 	anchor, tag, ctx := m.SelectedRevision(), m.tag.Load(), m.context
 	lookup := func() tea.Msg {
 		parent, _ := ctx.RunCommandImmediate(jj.GetParent(selected))

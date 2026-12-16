@@ -164,6 +164,10 @@ func ResolveIntent(scope string, action keybindings.Action, args map[string]any)
 			return intents.CommentMove{Delta: 1, Select: true}, true
 		case keybindings.Action("comment.select_up"):
 			return intents.CommentMove{Delta: -1, Select: true}, true
+		case keybindings.Action("comment.split"):
+			return intents.CommentSplit{}, true
+		case keybindings.Action("comment.squash"):
+			return intents.CommentSquash{}, true
 		case keybindings.Action("comment.toggle_line_mode"):
 			return intents.CommentToggleLineMode{}, true
 		case keybindings.Action("comment.toggle_presentation"):

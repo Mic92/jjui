@@ -123,7 +123,7 @@ func TestNothingIsAppliedToARevisionThatChanged(t *testing.T) {
 	model.context = test.NewTestContext(runner)
 	model.document.diff = planPatch
 
-	cmd := model.runPlan(hunktool.Plan{}, "done", func(string, string) jj.CommandArgs {
+	cmd := model.runPlan(hunktool.Plan{}, "done", false, func(string, string) jj.CommandArgs {
 		t.Fatal("the command must not be built")
 		return nil
 	})

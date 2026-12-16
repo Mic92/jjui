@@ -284,6 +284,9 @@ func (m *Model) Update(msg tea.Msg) (cmd tea.Cmd) {
 		if msg.Err != nil {
 			cmds = append(cmds, m.openDialog(exec_prompt.New(m.context, msg.Msg.Mode, msg.Msg.Line)))
 		}
+	case common.ResumeScreenMsg:
+		m.openScreen(msg.Model)
+		return nil
 	case common.UpdateRevisionsSuccessMsg:
 		m.state = common.Ready
 	case triggerAutoRefreshMsg:

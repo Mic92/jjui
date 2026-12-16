@@ -150,6 +150,8 @@ function wait_refresh() end
 ---@field right fun()
 ---@field select_down fun()
 ---@field select_up fun()
+---@field split fun()
+---@field squash fun()
 ---@field toggle_line_mode fun()
 ---@field toggle_presentation fun()
 ---@field toggle_range fun()

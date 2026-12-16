@@ -27,6 +27,7 @@ type Operation struct {
 	context               *context.MainContext
 	from                  jj.SelectedRevisions
 	files                 []jj.FileName
+	hunks                 *intents.HunkSquash
 	current               *jj.Commit
 	targetName            string
 	keepEmptied           bool
@@ -81,6 +82,11 @@ func (s *Operation) HandleIntent(intent intents.Intent) (tea.Cmd, bool) {
 		} else if s.current != nil {
 			target = s.current.GetChangeId()
 		}
+		if s.hunks != nil {
+			// In sequence: applying reopens the view that picked the hunks,
+			// which must not be what the close closes.
+			return tea.Sequence(common.CloseApplied, s.hunks.Apply(target, intent.Force)), true
+		}
 		args := jj.Squash(s.from, target, s.files, s.keepEmptied, s.useDestinationMessage, s.interactive, intent.Force)
 		continuation := common.RefreshAndSelect(s.current.GetChangeId())
 		if s.interactive || !s.useDestinationMessage {
@@ -90,8 +96,15 @@ func (s *Operation) HandleIntent(intent intents.Intent) (tea.Cmd, bool) {
 	case intents.SquashOpenTargetPicker:
 		return common.OpenTargetPicker(source.BookmarkSource{}, source.TagSource{}), true
 	case intents.Cancel:
+		if s.hunks != nil {
+			return tea.Sequence(common.Close, s.hunks.Cancel), true
+		}
 		return common.Close, true
 	case intents.SquashToggleOption:
+		if s.hunks != nil {
+			// The hunks are picked already and keep their revision alive.
+			return nil, true
+		}
 		switch intent.Option {
 		case intents.SquashOptionKeepEmptied:
 			s.keepEmptied = !s.keepEmptied
@@ -124,6 +137,9 @@ func (s *Operation) RenderInline(tb *render.TextBuilder, commit *jj.Commit, at o
 	sourceIds := s.from.GetIds()
 	if slices.Contains(sourceIds, commit.ChangeId) {
 		marker := "<< from >>"
+		if s.hunks != nil {
+			marker = "<< from: " + s.hunks.Label + " >>"
+		}
 		if s.keepEmptied {
 			marker = "<< keep empty >>"
 		}
@@ -144,6 +160,12 @@ type Option func(*Operation)
 func WithFiles(files []jj.FileName) Option {
 	return func(op *Operation) {
 		op.files = files
+	}
+}
+
+func WithHunks(hunks *intents.HunkSquash) Option {
+	return func(op *Operation) {
+		op.hunks = hunks
 	}
 }
 

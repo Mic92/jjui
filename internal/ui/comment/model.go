@@ -283,6 +283,10 @@ func (m *Model) HandleIntent(intent intents.Intent) (tea.Cmd, bool) {
 		return m.openEditor(), true
 	case intents.CommentRestore:
 		return m.confirmRestore(), true
+	case intents.CommentSquash:
+		return m.startSquash(), true
+	case intents.CommentSplit:
+		return m.confirmSplit(), true
 	case intents.CommentFileNavigate:
 		return m.navigateFile(intent.Delta), true
 	case intents.CommentOpenFilePicker:

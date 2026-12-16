@@ -123,6 +123,16 @@ type CommentRestore struct{}
 
 func (CommentRestore) isIntent() {}
 
+//jjui:bind scope=comment action=squash when="comment.can_change"
+type CommentSquash struct{}
+
+func (CommentSquash) isIntent() {}
+
+//jjui:bind scope=comment action=split when="comment.can_change"
+type CommentSplit struct{}
+
+func (CommentSplit) isIntent() {}
+
 //jjui:bind scope=comment action=toggle_wrap
 type CommentToggleWrap struct{}
 

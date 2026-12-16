@@ -1,6 +1,9 @@
 package intents
 
-import "github.com/idursun/jjui/internal/jj"
+import (
+	tea "charm.land/bubbletea/v2"
+	"github.com/idursun/jjui/internal/jj"
+)
 
 //jjui:bind scope=revisions action=open_details when="revisions.has_revision"
 type OpenDetails struct{}
@@ -11,6 +14,18 @@ func (OpenDetails) isIntent() {}
 type OpenSquash struct {
 	Selected jj.SelectedRevisions
 	Files    []jj.FileName
+	// Hunks, when set, squashes parts of files that a view picked.
+	Hunks *HunkSquash
+}
+
+// HunkSquash is a squash of hunks whose target the revisions view picks.
+type HunkSquash struct {
+	// Label says what is squashed, such as "2 hunks in a.go".
+	Label string
+	// Apply squashes into the picked revision.
+	Apply func(into string, ignoreImmutable bool) tea.Cmd
+	// Cancel runs when no target was picked.
+	Cancel tea.Cmd
 }
 
 func (OpenSquash) isIntent() {}

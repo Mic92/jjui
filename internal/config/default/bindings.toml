@@ -392,6 +392,8 @@ bindings = [
     { key = "space", action = "comment.toggle_select", scope = "comment", desc = "select" },
     { key = "i", action = "comment.invert_selection", scope = "comment", desc = "invert selection" },
     { key = "r", action = "comment.restore", scope = "comment", desc = "restore" },
+    { key = "shift+s", action = "comment.squash", scope = "comment", desc = "squash" },
+    { key = "s", action = "comment.split", scope = "comment", desc = "split" },
     { key = "u", action = "ui.open_undo", scope = "comment", desc = "undo" },
     { key = "a", action = "comment.toggle_line_mode", scope = "comment", desc = "hunks/lines" },
     { key = "v", action = "comment.toggle_range", scope = "comment", desc = "range" },

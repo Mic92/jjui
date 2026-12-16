@@ -11,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/idursun/jjui/internal/hunktool"
 	"github.com/idursun/jjui/internal/jj"
+	"github.com/idursun/jjui/internal/ui/common"
 	"github.com/idursun/jjui/internal/ui/confirmation"
 	"github.com/idursun/jjui/internal/ui/intents"
 )
@@ -149,7 +150,7 @@ func (m *Model) confirmRestore() tea.Cmd {
 	what := m.describe(selection)
 	plan := buildPlan(m.document.files, selection, true)
 	apply := func(ignoreImmutable bool) tea.Cmd {
-		return tea.Batch(confirmation.Close, m.runPlan(plan, "Restored "+what, func(program, planPath string) jj.CommandArgs {
+		return tea.Batch(confirmation.Close, m.runPlan(plan, "Restored "+what, false, func(program, planPath string) jj.CommandArgs {
 			return jj.RestoreHunks(m.changeID(), program, planPath, ignoreImmutable)
 		}))
 	}
@@ -165,11 +166,68 @@ func (m *Model) confirmRestore() tea.Cmd {
 	return m.confirmation.Init()
 }
 
+// confirmSplit asks before splitting the selection off. jj keeps the selected
+// part in the revision and moves the rest into a new one after it, as it does
+// for files in the details view.
+func (m *Model) confirmSplit() tea.Cmd {
+	selection := m.selection()
+	if selection.empty() || m.context == nil {
+		return nil
+	}
+	what := m.describe(selection)
+	plan := buildPlan(m.document.files, selection, false)
+	revision := m.changeID()
+	// jj asks for the description of the part that stays, so it needs the terminal.
+	apply := tea.Batch(confirmation.Close, m.runPlan(plan, "Split "+what+" from the rest", true,
+		func(program, planPath string) jj.CommandArgs {
+			return jj.SplitHunks(revision, program, planPath)
+		}))
+	m.confirmation = confirmation.New(
+		[]string{fmt.Sprintf("Split %s? They stay in %s, the rest moves to a new revision.", what, shortRevision(revision))},
+		confirmation.WithStyleScope("comment"),
+		confirmation.WithZIndex(10),
+		confirmation.WithOption("Yes", apply,
+			key.NewBinding(key.WithKeys("y"), key.WithHelp("y", "yes"))),
+		confirmation.WithOption("No", confirmation.Close,
+			key.NewBinding(key.WithKeys("n", "esc"), key.WithHelp("n/esc", "no"))),
+	)
+	return m.confirmation.Init()
+}
+
+// startSquash lets the revisions view pick where the selection goes. The view
+// steps aside for that and comes back when the squash is done or given up.
+func (m *Model) startSquash() tea.Cmd {
+	selection := m.selection()
+	if selection.empty() || m.context == nil {
+		return nil
+	}
+	what := m.describe(selection)
+	plan := buildPlan(m.document.files, selection, false)
+	revision := m.changeID()
+	resume := func() tea.Msg { return common.ResumeScreenMsg{Model: m} }
+	return tea.Sequence(common.CloseApplied, intents.Invoke(intents.OpenSquash{
+		Selected: jj.NewSelectedRevisions(&jj.Commit{ChangeId: revision}),
+		Hunks: &intents.HunkSquash{
+			Label: what,
+			Apply: func(into string, ignoreImmutable bool) tea.Cmd {
+				// A squash that empties the revision asks for a description.
+				return tea.Sequence(resume, m.runPlan(plan, fmt.Sprintf("Squashed %s into %s", what, into), true,
+					func(program, planPath string) jj.CommandArgs {
+						return jj.SquashHunks(revision, into, program, planPath, ignoreImmutable)
+					}))
+			},
+			Cancel: resume,
+		},
+	}))
+}
+
 // runPlan runs the jj command that command builds around plan, unless the
-// revision changed since the view loaded it.
+// revision changed since the view loaded it. interactive gives jj the
+// terminal, for commands that may open an editor.
 func (m *Model) runPlan(
 	plan hunktool.Plan,
 	done string,
+	interactive bool,
 	command func(program, planPath string) jj.CommandArgs,
 ) tea.Cmd {
 	runner, revision, shown := m.context, m.changeID(), m.document.diff
@@ -191,6 +249,9 @@ func (m *Model) runPlan(
 		finished := func() tea.Msg {
 			_ = os.Remove(planPath)
 			return actionDoneMsg{text: done + " · u undo"}
+		}
+		if interactive {
+			return runner.RunInteractiveCommand(command(program, planPath), finished)()
 		}
 		return runner.RunCommand(command(program, planPath), finished)()
 	}

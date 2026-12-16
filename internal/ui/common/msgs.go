@@ -10,6 +10,11 @@ type (
 	CloseViewMsg struct {
 		Applied bool
 	}
+	// ResumeScreenMsg puts back a screen that closed itself to let the
+	// revisions view pick something for it.
+	ResumeScreenMsg struct {
+		Model StackedModel
+	}
 	AutoRefreshMsg  struct{}
 	ThemeChangedMsg struct{}
 	ReloadThemeMsg  struct{}
