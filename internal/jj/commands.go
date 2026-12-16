@@ -161,6 +161,41 @@ func CommentDiff(revision string) CommandArgs {
 	return []string{"diff", "-r", revision, "--git", "--color", "never", "--ignore-working-copy"}
 }
 
+// hunkTool makes jj use program as the diff editor of one command, to apply
+// the plan it is given without asking anybody.
+func hunkTool(program, plan string) []string {
+	editArgs := fmt.Sprintf("[%q, %s, %q, %q]", "--apply-hunks", strconv.Quote(plan), "$left", "$right")
+	return []string{
+		"--tool", "jjui-hunks",
+		"--config", "merge-tools.jjui-hunks.program=" + strconv.Quote(program),
+		"--config", "merge-tools.jjui-hunks.edit-args=" + editArgs,
+	}
+}
+
+func withIgnoreImmutable(args []string, ignoreImmutable bool) CommandArgs {
+	if ignoreImmutable {
+		args = append(args, "--ignore-immutable")
+	}
+	return args
+}
+
+// RestoreHunks leaves in revision what plan says.
+func RestoreHunks(revision, program, plan string, ignoreImmutable bool) CommandArgs {
+	args := append([]string{"diffedit", "-r", revision}, hunkTool(program, plan)...)
+	return withIgnoreImmutable(args, ignoreImmutable)
+}
+
+// SquashHunks moves what plan says from one revision into another.
+func SquashHunks(from, into, program, plan string, ignoreImmutable bool) CommandArgs {
+	args := append([]string{"squash", "--from", from, "--into", into}, hunkTool(program, plan)...)
+	return withIgnoreImmutable(args, ignoreImmutable)
+}
+
+// SplitHunks puts what plan says into a new revision before revision.
+func SplitHunks(revision, program, plan string) CommandArgs {
+	return append([]string{"split", "-r", revision}, hunkTool(program, plan)...)
+}
+
 func CommentDiffRange(from string, to string) CommandArgs {
 	return []string{"diff", "--from", from, "--to", to, "--git", "--color", "never", "--ignore-working-copy"}
 }

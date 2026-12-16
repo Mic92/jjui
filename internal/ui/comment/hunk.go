@@ -88,13 +88,18 @@ func (m *Model) restorePosition() {
 	index := slices.IndexFunc(m.document.files, func(file fileItem) bool {
 		return file.Path == pending.file
 	})
+	hunk := pending.hunk
+	if index < 0 {
+		// Its changes are gone, so move on to the file that took its place.
+		index, hunk = min(pending.index, len(m.document.files)-1), 0
+	}
 	if index < 0 {
 		return
 	}
 	m.document.file = index
 	m.resetPosition()
 	if m.document.presentation == diffPresentation {
-		m.goToHunk(pending.hunk)
+		m.goToHunk(hunk)
 	}
 }
 
@@ -102,7 +107,7 @@ func (m *Model) restorePosition() {
 func (m *Model) reload() tea.Cmd {
 	if file := m.currentFile(); file != nil {
 		hunk, _ := m.currentHunk()
-		m.pending = &position{file: file.Path, hunk: max(hunk, 0)}
+		m.pending = &position{file: file.Path, index: m.document.file, hunk: max(hunk, 0)}
 	}
 	cmd := m.loadRevision(m.changeID())
 	if cmd != nil {

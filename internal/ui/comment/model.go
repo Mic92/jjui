@@ -73,6 +73,9 @@ type Model struct {
 	// collapsed shows every hunk as its title only.
 	collapsed bool
 	checks    checkStore
+	// closeWhenEmpty closes the view when a reload finds nothing left to show,
+	// which is how an action that used up the revision ends.
+	closeWhenEmpty bool
 	// pending is where the cursor goes once the revision is loaded.
 	pending *position
 
@@ -124,7 +127,9 @@ func NewRange(ctx *appContext.MainContext, from, revision string) *Model {
 // position names a place in a revision that survives reloading it.
 type position struct {
 	file string
-	hunk int
+	// index is the file to fall back to when file is gone.
+	index int
+	hunk  int
 }
 
 // OpenOn makes the view start on the changed file at path.
@@ -196,6 +201,9 @@ func (m *Model) QueryState(name string) (any, bool) {
 		file := m.currentFile()
 		return m.document.presentation == diffPresentation &&
 			file != nil && file.Patch != nil && len(file.Patch.Hunks) > 0, true
+	case "can_change":
+		_, hunk := m.currentHunk()
+		return m.document.from == "" && !m.document.loading && (hunk != nil || !m.checks.empty()), true
 	case "can_edit":
 		file := m.currentFile()
 		return file != nil && !m.document.loading, true
@@ -273,6 +281,8 @@ func (m *Model) HandleIntent(intent intents.Intent) (tea.Cmd, bool) {
 		return nil, true
 	case intents.CommentEdit:
 		return m.openEditor(), true
+	case intents.CommentRestore:
+		return m.confirmRestore(), true
 	case intents.CommentFileNavigate:
 		return m.navigateFile(intent.Delta), true
 	case intents.CommentOpenFilePicker:
@@ -400,6 +410,9 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		if pendingLoad && m.editing {
 			return revisionNavigationBlockedMessage()
 		}
+		if m.closeWhenEmpty && (msg.Err != nil || len(msg.Files) == 0) {
+			return common.Close
+		}
 		if msg.Err != nil && pendingLoad {
 			m.clearFocusedComment()
 			return intents.Invoke(intents.AddMessage{Text: msg.Err.Error()})
@@ -418,6 +431,7 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 			return nil
 		}
 		m.document.files = msg.Files
+		m.document.diff = msg.Diff
 		m.document.file = 0
 		m.resetPosition()
 		m.restorePosition()
@@ -463,6 +477,19 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		}
 	case editFinishedMsg:
 		return m.editFinished(msg)
+	case staleMsg:
+		return tea.Batch(m.reload(), intents.Invoke(intents.AddMessage{
+			Text: shortRevision(m.changeID()) + " changed in the meantime. Reloaded, nothing was applied",
+		}))
+	case actionDoneMsg:
+		m.checks.clear()
+		m.closeWhenEmpty = true
+		return tea.Batch(common.Refresh, intents.Invoke(intents.AddMessage{Text: msg.text}))
+	case common.RefreshMsg:
+		if m.editing || m.document.loading || m.document.loadingRevision != "" {
+			return nil
+		}
+		return m.reload()
 	case fileLoadedMsg:
 		if msg.ChangeID != m.changeID() {
 			return nil

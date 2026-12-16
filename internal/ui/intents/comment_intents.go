@@ -118,6 +118,11 @@ type CommentEdit struct{}
 
 func (CommentEdit) isIntent() {}
 
+//jjui:bind scope=comment action=restore when="comment.can_change"
+type CommentRestore struct{}
+
+func (CommentRestore) isIntent() {}
+
 //jjui:bind scope=comment action=toggle_wrap
 type CommentToggleWrap struct{}
 

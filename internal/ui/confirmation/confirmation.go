@@ -72,6 +72,14 @@ func WithOption(label string, cmd tea.Cmd, keyBinding key.Binding) Option {
 	}
 }
 
+// WithAltOption adds an option that runs altCmd when it is applied with alt
+// held.
+func WithAltOption(label string, cmd, altCmd tea.Cmd, keyBinding key.Binding) Option {
+	return func(m *Model) {
+		m.options = append(m.options, option{label, cmd, keyBinding, altCmd})
+	}
+}
+
 // WithSelected sets the option selected when the dialog opens.
 func WithSelected(index int) Option {
 	return func(m *Model) {

@@ -20,6 +20,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/idursun/jjui/internal/askpass"
 	"github.com/idursun/jjui/internal/config"
+	"github.com/idursun/jjui/internal/hunktool"
 	"github.com/idursun/jjui/internal/scripting"
 	"github.com/idursun/jjui/internal/ui"
 	"github.com/idursun/jjui/internal/ui/common"
@@ -63,6 +64,15 @@ func main() {
 }
 
 func run() int {
+	// jj runs jjui as its diff editor to apply a choice of hunks.
+	if len(os.Args) == 5 && os.Args[1] == hunktool.Flag {
+		if err := hunktool.Run(os.Args[2], os.Args[3], os.Args[4]); err != nil {
+			fmt.Fprintf(os.Stderr, "jjui: %v\n", err)
+			return 1
+		}
+		return 0
+	}
+
 	// so that sub processes know they are spawn by jjui, good for `jj` condition variables
 	os.Setenv("JJUI", "1")
 	askpassServer := askpass.NewUnstartedServer("JJUI")

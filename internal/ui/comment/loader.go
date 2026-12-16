@@ -13,7 +13,9 @@ type revisionLoadedMsg struct {
 	RequestID   uint64
 	Description string
 	Files       []fileItem
-	Err         error
+	// Diff is what jj printed, to tell later whether the revision changed.
+	Diff string
+	Err  error
 }
 
 type revisionTargetsLoadedMsg struct {
@@ -81,6 +83,7 @@ func (l commentLoader) LoadRevision(from, changeID string, fullFile bool, reques
 			RequestID:   requestID,
 			Description: description,
 			Files:       files,
+			Diff:        string(diffOutput),
 		}
 	}
 }

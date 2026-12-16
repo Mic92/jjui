@@ -23,11 +23,13 @@ type reviewDocument struct {
 	from            string
 	loadingRevision string
 	description     string
-	files           []fileItem
-	file            int
-	presentation    presentation
-	loading         bool
-	err             error
+	// diff is the output of jj that files was parsed from.
+	diff         string
+	files        []fileItem
+	file         int
+	presentation presentation
+	loading      bool
+	err          error
 }
 
 func (d *reviewDocument) changeID() string {

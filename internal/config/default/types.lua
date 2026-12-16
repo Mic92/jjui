@@ -146,6 +146,7 @@ function wait_refresh() end
 ---@field page_down fun()
 ---@field page_up fun()
 ---@field prev_file fun()
+---@field restore fun()
 ---@field right fun()
 ---@field select_down fun()
 ---@field select_up fun()

@@ -156,6 +156,8 @@ func ResolveIntent(scope string, action keybindings.Action, args map[string]any)
 			return intents.CommentMove{Delta: -1, Page: true}, true
 		case keybindings.Action("comment.prev_file"):
 			return intents.CommentFileNavigate{Delta: -1}, true
+		case keybindings.Action("comment.restore"):
+			return intents.CommentRestore{}, true
 		case keybindings.Action("comment.right"):
 			return intents.CommentScrollHorizontal{Delta: 1}, true
 		case keybindings.Action("comment.select_down"):

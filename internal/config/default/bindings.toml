@@ -391,6 +391,8 @@ bindings = [
     { key = ["enter", "e"], action = "comment.edit", scope = "comment", desc = "edit" },
     { key = "space", action = "comment.toggle_select", scope = "comment", desc = "select" },
     { key = "i", action = "comment.invert_selection", scope = "comment", desc = "invert selection" },
+    { key = "r", action = "comment.restore", scope = "comment", desc = "restore" },
+    { key = "u", action = "ui.open_undo", scope = "comment", desc = "undo" },
     { key = "a", action = "comment.toggle_line_mode", scope = "comment", desc = "hunks/lines" },
     { key = "v", action = "comment.toggle_range", scope = "comment", desc = "range" },
     { key = "-", action = "comment.collapse_all", scope = "comment", desc = "collapse all" },
@@ -424,6 +426,7 @@ bindings = [
     { key = ["left", "h"], action = "comment.confirmation.prev", scope = "comment.confirmation", desc = "prev" },
     { key = ["right", "l"], action = "comment.confirmation.next", scope = "comment.confirmation", desc = "next" },
     { key = "enter", action = "comment.confirmation.apply", scope = "comment.confirmation", desc = "apply" },
+    { key = "alt+enter", action = "comment.confirmation.apply", scope = "comment.confirmation", desc = "force apply", args = { force = true } },
 
     # comment.editor
     { key = ["alt+enter", "ctrl+s"], action = "comment.editor.save", scope = "comment.editor", desc = "save" },
