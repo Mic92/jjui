@@ -623,6 +623,13 @@ func GetRevisionSummariesFromRevset(revset string) CommandArgs {
 	return []string{"log", "-r", revset, "--color", "never", "--no-graph", "--quiet", "--ignore-working-copy", "--template", template}
 }
 
+// FullChangeID prints the change id of revision in full, or nothing when the
+// id alone would not name the revision.
+func FullChangeID(revision string) CommandArgs {
+	const template = `if(divergent, "", change_id)`
+	return []string{"log", "-r", revision, "-n", "1", "--color", "never", "--no-graph", "--quiet", "--ignore-working-copy", "--template", template}
+}
+
 func ResolveRevisionID(revision string) CommandArgs {
 	const template = `change_id.shortest() ++ ";" ++ commit_id.shortest() ++ "\n"`
 	return []string{"log", "-r", revision, "-n", "1", "--color", "never", "--no-graph", "--quiet", "--ignore-working-copy", "--template", template}

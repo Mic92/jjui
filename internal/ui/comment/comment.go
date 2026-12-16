@@ -8,18 +8,20 @@ import (
 )
 
 type lineRange struct {
-	Start int
-	End   int
+	Start int `json:"start"`
+	End   int `json:"end"`
 }
 
 type Comment struct {
-	ID       int
-	ChangeID string
-	File     string
-	OldLines lineRange
-	NewLines lineRange
-	Snippet  string
-	Text     string
+	ID       int       `json:"-"`
+	ChangeID string    `json:"change_id"`
+	File     string    `json:"file"`
+	OldLines lineRange `json:"old_lines"`
+	NewLines lineRange `json:"new_lines"`
+	Snippet  string    `json:"snippet"`
+	Text     string    `json:"text"`
+	// Stale marks a comment whose lines are no longer in the revision.
+	Stale bool `json:"stale,omitempty"`
 }
 
 type commentStore struct {
@@ -120,6 +122,9 @@ func formatCommentsMarkdown(comments []Comment) string {
 			locations = append(locations, "line 0")
 		}
 
+		if comment.Stale {
+			locations = append(locations, "outdated")
+		}
 		out.WriteString(fmt.Sprintf("### @%s (%s)", comment.File, strings.Join(locations, ", ")))
 		out.WriteString("\n\n")
 		out.WriteString("```diff\n")

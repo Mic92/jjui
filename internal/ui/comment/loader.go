@@ -13,6 +13,8 @@ type revisionLoadedMsg struct {
 	RequestID   uint64
 	Description string
 	Files       []fileItem
+	// Canonical is the full change id, when the loader looks it up.
+	Canonical string
 	// Diff is what jj printed, to tell later whether the revision changed.
 	Diff string
 	Err  error
@@ -39,6 +41,9 @@ type fileLoadedMsg struct {
 
 type commentLoader struct {
 	context *appContext.MainContext
+	// canonical makes it report the full change id of what it loads. Ids
+	// are otherwise the shortest prefix, which later means another revision.
+	canonical bool
 }
 
 // LoadRevision loads the changes of changeID, or from from to changeID when
@@ -66,6 +71,12 @@ func (l commentLoader) LoadRevision(from, changeID string, fullFile bool, reques
 				Err:         err,
 			}
 		}
+		canonical := ""
+		if l.canonical && from == "" {
+			if output, err := l.context.RunCommandImmediate(jj.FullChangeID(changeID)); err == nil {
+				canonical = strings.TrimSpace(string(output))
+			}
+		}
 		files := patchFiles(parseGitPatch(string(diffOutput)))
 		if fullFile && len(files) > 0 {
 			file := &files[0]
@@ -83,6 +94,7 @@ func (l commentLoader) LoadRevision(from, changeID string, fullFile bool, reques
 			RequestID:   requestID,
 			Description: description,
 			Files:       files,
+			Canonical:   canonical,
 			Diff:        string(diffOutput),
 		}
 	}

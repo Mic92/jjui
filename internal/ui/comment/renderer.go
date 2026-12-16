@@ -390,6 +390,11 @@ func (r *commentRenderer) buildDiffLines(
 	editorStart := -1
 	_, selectedEnd := state.selectedRange()
 	comments := state.comments.ForFile(state.document.changeID(), file.Path)
+	for _, comment := range comments {
+		if comment.Stale {
+			lines = append(lines, r.renderComment(comment, width)...)
+		}
+	}
 	hunkNumber := 0
 	for index, line := range file.Patch.Lines {
 		if line.Kind == lineHunk {
@@ -429,6 +434,9 @@ func (r *commentRenderer) buildDiffLines(
 			lines = append(lines, rendered)
 		}
 		for _, comment := range comments {
+			if comment.Stale {
+				continue
+			}
 			if comment.NewLines.End > 0 && comment.NewLines.End == line.NewLine ||
 				comment.NewLines.End == 0 && comment.OldLines.End == line.OldLine {
 				lines = append(lines, r.renderComment(comment, width)...)
@@ -542,7 +550,7 @@ func (r *commentRenderer) buildFileLines(
 			})
 		}
 		for _, comment := range comments {
-			if source.commentLines(comment).End == index+1 {
+			if !comment.Stale && source.commentLines(comment).End == index+1 {
 				lines = append(lines, r.renderComment(comment, width)...)
 			}
 		}
@@ -689,8 +697,11 @@ func (r *commentRenderer) renderComment(
 	result := make([]displayLine, 0, len(commentLines))
 	for index, line := range commentLines {
 		label := "comment: "
+		if comment.Stale {
+			label = "outdated comment: "
+		}
 		if index > 0 {
-			label = "         "
+			label = strings.Repeat(" ", len(label))
 		}
 		text := style.Render(label + line)
 		available := max(width-contentColumn, 1)

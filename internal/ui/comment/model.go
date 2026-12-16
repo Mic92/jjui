@@ -53,7 +53,10 @@ type Model struct {
 	loader          commentLoader
 	clipboardWriter func(string) error
 	copiedVersion   uint64
-	confirmation    *confirmation.Model
+	// storePath is the file the comments are kept in between runs.
+	storePath    string
+	savedVersion uint64
+	confirmation *confirmation.Model
 
 	nextRequestID            uint64
 	revisionLoadRequestID    uint64
@@ -103,7 +106,7 @@ var _ common.ImmediateModel = (*Model)(nil)
 func New(ctx *appContext.MainContext, revision string) *Model {
 	dark := theme.DefaultPalette.IsDark()
 	terminalPalette := theme.DefaultPalette.TerminalPalette()
-	return &Model{
+	m := &Model{
 		context: ctx,
 		document: reviewDocument{
 			revision: revision,
@@ -114,6 +117,40 @@ func New(ctx *appContext.MainContext, revision string) *Model {
 		clipboardWriter: clipboard.WriteAll,
 		renderer:        newCommentRenderer(dark, terminalPalette),
 	}
+	if ctx != nil {
+		m.restoreComments(commentStorePath(ctx.Location))
+	}
+	return m
+}
+
+// restoreComments reads the comments kept at path and keeps them there from
+// now on.
+func (m *Model) restoreComments(path string) {
+	m.storePath = path
+	if path == "" {
+		return
+	}
+	m.loader.canonical = true
+	for _, comment := range loadComments(path) {
+		m.comments.Add(comment)
+	}
+	m.savedVersion = m.comments.version
+}
+
+// persist writes the comments down when they changed.
+func (m *Model) persist() tea.Cmd {
+	if m.storePath == "" || m.comments.version == m.savedVersion {
+		return nil
+	}
+	m.savedVersion = m.comments.version
+	root := ""
+	if m.context != nil {
+		root = m.context.Location
+	}
+	if err := saveComments(m.storePath, root, m.comments.All()); err != nil {
+		return intents.Invoke(intents.AddMessage{Text: "Comments were not saved: " + err.Error(), Err: err})
+	}
+	return nil
 }
 
 // NewRange reviews the changes from from to revision, or revision alone when
@@ -145,7 +182,7 @@ func (m *Model) Init() tea.Cmd {
 
 // RequestClose returns whether the view can close, opening a confirmation otherwise.
 func (m *Model) RequestClose() (tea.Cmd, bool) {
-	if len(m.comments.All()) == 0 || m.comments.version == m.copiedVersion {
+	if m.storePath != "" || len(m.comments.All()) == 0 || m.comments.version == m.copiedVersion {
 		return nil, true
 	}
 	if m.confirmation == nil {
@@ -212,6 +249,11 @@ func (m *Model) QueryState(name string) (any, bool) {
 }
 
 func (m *Model) HandleIntent(intent intents.Intent) (tea.Cmd, bool) {
+	cmd, handled := m.handleIntent(intent)
+	return tea.Batch(cmd, m.persist()), handled
+}
+
+func (m *Model) handleIntent(intent intents.Intent) (tea.Cmd, bool) {
 	if m.confirmation != nil {
 		return m.confirmation.Update(intent), true
 	}
@@ -376,6 +418,10 @@ func (m *Model) HandleIntent(intent intents.Intent) (tea.Cmd, bool) {
 }
 
 func (m *Model) Update(msg tea.Msg) tea.Cmd {
+	return tea.Batch(m.update(msg), m.persist())
+}
+
+func (m *Model) update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case common.ThemeChangedMsg:
 		dark := theme.DefaultPalette.IsDark()
@@ -383,7 +429,7 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		m.renderer.highlighter = newSourceHighlighter(dark, theme.DefaultPalette.TerminalPalette())
 		return nil
 	case intents.Intent:
-		cmd, _ := m.HandleIntent(msg)
+		cmd, _ := m.handleIntent(msg)
 		return cmd
 	case confirmation.CloseMsg:
 		m.confirmation = nil
@@ -427,6 +473,10 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 			}
 			m.document.revision = msg.ChangeID
 		}
+		if msg.Canonical != "" && msg.Canonical != m.document.revision {
+			m.comments.rename(m.document.revision, msg.Canonical)
+			m.document.revision = msg.Canonical
+		}
 		m.document.description = msg.Description
 		m.document.err = msg.Err
 		if msg.Err != nil {
@@ -439,6 +489,7 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		m.document.file = 0
 		m.resetPosition()
 		m.restorePosition()
+		m.comments.reanchor(m.changeID(), msg.Files)
 		var cmds []tea.Cmd
 		if dropped := m.checks.prune(msg.Files); dropped > 0 {
 			cmds = append(cmds, intents.Invoke(intents.AddMessage{

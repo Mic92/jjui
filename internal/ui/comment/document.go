@@ -111,9 +111,22 @@ func (s reviewSource) Contains(index int, comment Comment) bool {
 	if s.presentation == filePresentation {
 		return lineInRange(index+1, s.commentLines(comment))
 	}
+	if comment.Stale {
+		// A stale comment is shown above the diff and reached from its first line.
+		return index == s.firstCommentable()
+	}
 	line := s.file.Patch.Lines[index]
 	return lineInRange(line.NewLine, comment.NewLines) ||
 		lineInRange(line.OldLine, comment.OldLines)
+}
+
+func (s reviewSource) firstCommentable() int {
+	for index := range s.Len() {
+		if s.Commentable(index) {
+			return index
+		}
+	}
+	return -1
 }
 
 func (s reviewSource) Anchor(comment Comment) (int, bool) {
@@ -126,6 +139,10 @@ func (s reviewSource) Anchor(comment Comment) (int, bool) {
 	}
 	if s.file == nil || s.file.Patch == nil {
 		return 0, false
+	}
+	if comment.Stale {
+		first := s.firstCommentable()
+		return max(first, 0), first >= 0
 	}
 	for index, line := range s.file.Patch.Lines {
 		if comment.NewLines.End > 0 && comment.NewLines.End == line.NewLine {
