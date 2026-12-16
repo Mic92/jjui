@@ -494,13 +494,24 @@ func TestOperationDisplaysWorkingDirectoryRelativeNamesButSelectsRepositoryPath(
 	assert.Equal(t, "internal/ui/details.go", selected.File.Path())
 }
 
+func TestOperation_EnterOnAFileOpensItsHunks(t *testing.T) {
+	commandRunner := test.NewTestCommandRunner(t)
+	t.Cleanup(commandRunner.Verify)
+	operation := loadOperation(t, commandRunner, statusOutput)
+
+	cmd, handled := operation.HandleIntent(intents.DetailsOpenComments{})
+	require.True(t, handled)
+	require.NotNil(t, cmd)
+	assert.Equal(t, intents.CommentShow{ChangeID: revision, File: "file.txt"}, cmd())
+}
+
 func TestOperation_AnswersTheStatesItsBindingsAskFor(t *testing.T) {
 	commandRunner := test.NewTestCommandRunner(t)
 	t.Cleanup(commandRunner.Verify)
 	operation := loadOperation(t, commandRunner, statusOutput)
 
 	for _, name := range []string{
-		"details.has_file", "details.has_selection", "details.on_directory", "details.tree",
+		"details.has_file", "details.has_selection", "details.on_file", "details.on_directory", "details.tree",
 	} {
 		_, ok := operation.QueryState(name)
 		assert.True(t, ok, name)

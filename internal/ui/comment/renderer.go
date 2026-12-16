@@ -15,7 +15,10 @@ import (
 )
 
 const (
-	contentColumn                       = 12
+	// hunkMargin is the room left of the line numbers for the bar that marks
+	// the hunk under the cursor.
+	hunkMargin                          = 2
+	contentColumn                       = hunkMargin + 12
 	diffLineBackgroundBlendRatio        = 0.9
 	diffChangedWordBackgroundBlendRatio = 0.7
 )
@@ -29,6 +32,10 @@ type displayLine struct {
 	SourceIndex    int
 	Editor         bool
 	BackgroundRole string
+	// HunkNumber is the 1-based hunk the row belongs to, 0 for none.
+	HunkNumber int
+	// Header marks the title row of a hunk.
+	Header bool
 }
 
 type lineClickedMsg struct {
@@ -85,6 +92,7 @@ type commentViewState struct {
 	comments           *commentStore
 	cursor             int
 	selectionAnchor    int
+	hunkMode           bool
 	scrollY            int
 	scrollX            int
 	wrap               bool
@@ -150,6 +158,12 @@ func (r *commentRenderer) Render(
 	cursorY := -1
 	cursorX := contentColumn
 	source := state.document.source()
+	currentHunk := 0
+	if file := state.document.currentFile(); file != nil && file.Patch != nil &&
+		state.document.presentation == diffPresentation {
+		currentHunk = file.Patch.hunkAt(state.cursor) + 1
+	}
+	barStyle := theme.DefaultPalette.Get("comment", "", "title", false)
 	for y := 0; y < bodyBox.R.Dy(); y++ {
 		index := result.scrollY + y
 		if index >= len(lines) {
@@ -172,8 +186,18 @@ func (r *commentRenderer) Render(
 				1,
 			)
 		}
+		inCurrentHunk := currentHunk > 0 && line.HunkNumber == currentHunk
+		if inCurrentHunk {
+			dl.AddDraw(layout.Rect(rowRect.Min.X, rowRect.Min.Y, 1, 1), barStyle.Render("┃"), 1)
+		}
 		selected := line.SourceIndex >= selectedStart &&
 			line.SourceIndex <= selectedEnd && source.Commentable(line.SourceIndex)
+		onCursor := line.SourceIndex == state.cursor
+		if state.hunkMode {
+			// The hunk is the unit: its title carries the highlight.
+			selected = inCurrentHunk && line.Header
+			onCursor = selected
+		}
 		if selected {
 			dl.AddPaint(rowRect, selectedStyle, 2)
 		}
@@ -188,7 +212,7 @@ func (r *commentRenderer) Render(
 				0,
 			)
 		}
-		if line.SourceIndex == state.cursor && cursorY < 0 {
+		if onCursor && cursorY < 0 {
 			cursorY = y
 			cursorX = line.ContentX
 		}
@@ -236,12 +260,27 @@ func (r *commentRenderer) renderHeader(
 		Styled(" · ", dimmedStyle).
 		Styled(fmt.Sprintf("file %d/%d", fileNumber, len(state.document.files)), dimmedStyle).
 		Styled(" · ", dimmedStyle).
+		Styled(cursorSummary(state), dimmedStyle).
 		Styled(fmt.Sprintf("%d comments", state.comments.countRevision(changeID)), dimmedStyle).
 		Styled(" │ ", dimmedStyle).
 		Styled(shortRevision(changeID), changeIDStyle).
 		Styled(" · ", dimmedStyle).
 		Styled(description, textStyle).
 		Done()
+}
+
+// cursorSummary says what the cursor moves by and where it is.
+func cursorSummary(state commentViewState) string {
+	file := state.document.currentFile()
+	if state.document.presentation != diffPresentation || file == nil || file.Patch == nil ||
+		len(file.Patch.Hunks) == 0 {
+		return ""
+	}
+	position := fmt.Sprintf("hunk %d/%d", file.Patch.hunkAt(state.cursor)+1, len(file.Patch.Hunks))
+	if !state.hunkMode {
+		position += " by line"
+	}
+	return position + " · "
 }
 
 func (r *commentRenderer) buildDisplayLines(
@@ -327,7 +366,17 @@ func (r *commentRenderer) buildDiffLines(
 	editorStart := -1
 	_, selectedEnd := state.selectedRange()
 	comments := state.comments.ForFile(state.document.changeID(), file.Path)
+	hunkNumber := 0
 	for index, line := range file.Patch.Lines {
+		if line.Kind == lineHunk {
+			hunkNumber = file.Patch.hunkAt(index) + 1
+			if len(lines) > 0 {
+				lines = append(lines, displayLine{SourceIndex: -1})
+			}
+			lines = append(lines, r.renderHunkHeader(file.Patch, hunkNumber, index, width)...)
+			continue
+		}
+		start := len(lines)
 		backgroundRole := ""
 		switch line.Kind {
 		case lineAdded:
@@ -340,6 +389,7 @@ func (r *commentRenderer) buildDiffLines(
 			rendered.BackgroundRole = backgroundRole
 			lines = append(lines, rendered)
 		}
+
 		for _, comment := range comments {
 			if comment.NewLines.End > 0 && comment.NewLines.End == line.NewLine ||
 				comment.NewLines.End == 0 && comment.OldLines.End == line.OldLine {
@@ -350,8 +400,66 @@ func (r *commentRenderer) buildDiffLines(
 			editorStart = len(lines)
 			lines = append(lines, r.renderEditor(state.editor, width)...)
 		}
+		for row := start; row < len(lines); row++ {
+			lines[row].HunkNumber = hunkNumber
+		}
 	}
 	return lines, editorStart
+}
+
+// renderHunkHeader is the title of a hunk: its position, where it is in the
+// file and what it changes, with a rule below.
+func (r *commentRenderer) renderHunkHeader(patch *patchFile, number, index, width int) []displayLine {
+	hunk := patch.Hunks[number-1]
+	titleStyle := theme.DefaultPalette.Get("comment", "", "title", false)
+	dimmedStyle := theme.DefaultPalette.Get("comment", "", "dimmed", false)
+	addedStyle := theme.DefaultPalette.Get("", "", "added", false)
+	deletedStyle := theme.DefaultPalette.Get("", "", "deleted", false)
+
+	where := fmt.Sprintf("line %d", hunk.EditLine)
+	switch {
+	case hunk.RemovedOnly && hunk.EditLine == 0:
+		where = "top of file"
+	case hunk.RemovedOnly:
+		where = fmt.Sprintf("after line %d", hunk.EditLine)
+	}
+	title := fmt.Sprintf("%d/%d  %s", number, len(patch.Hunks), where)
+	if hunk.Section != "" {
+		title += " · " + hunk.Section
+	}
+	var counts []string
+	countsWidth := 0
+	if hunk.Added > 0 {
+		text := fmt.Sprintf("+%d", hunk.Added)
+		counts = append(counts, addedStyle.Render(text))
+		countsWidth += len(text)
+	}
+	if hunk.Removed > 0 {
+		text := fmt.Sprintf("-%d", hunk.Removed)
+		counts = append(counts, deletedStyle.Render(text))
+		countsWidth += len(text)
+	}
+	countsWidth += max(len(counts)-1, 0)
+
+	available := max(width-hunkMargin, 1)
+	titleWidth := max(available-countsWidth-2, 1)
+	title = ansi.Truncate(render.ExpandTabs(title), titleWidth, "…")
+	padding := strings.Repeat(" ", max(available-ansi.StringWidth(title)-countsWidth, 1))
+	return []displayLine{
+		{
+			Content:     titleStyle.Render(title) + padding + strings.Join(counts, " "),
+			ContentX:    hunkMargin,
+			SourceIndex: index,
+			HunkNumber:  number,
+			Header:      true,
+		},
+		{
+			Content:     dimmedStyle.Render(strings.Repeat("┄", available)),
+			ContentX:    hunkMargin,
+			SourceIndex: -1,
+			HunkNumber:  number,
+		},
+	}
 }
 
 func (r *commentRenderer) buildFileLines(
@@ -459,7 +567,7 @@ func (r *commentRenderer) renderPatchLine(
 	for row, segment := range segments {
 		numberPrefix := strings.Repeat(" ", contentColumn-2)
 		if row == 0 {
-			numberPrefix = fmt.Sprintf("%4s %4s ", oldNumber, newNumber)
+			numberPrefix = fmt.Sprintf("%*s%4s %4s ", hunkMargin, "", oldNumber, newNumber)
 		}
 		lines = append(lines, displayLine{
 			Prefix:      lineNumber.Render(numberPrefix),

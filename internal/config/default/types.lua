@@ -128,6 +128,7 @@ function wait_refresh() end
 ---@field comment_picker fun()
 ---@field copy fun()
 ---@field delete fun()
+---@field edit fun()
 ---@field file_picker fun()
 ---@field go_to_bottom fun()
 ---@field go_to_top fun()
@@ -145,6 +146,7 @@ function wait_refresh() end
 ---@field right fun()
 ---@field select_down fun()
 ---@field select_up fun()
+---@field toggle_line_mode fun()
 ---@field toggle_presentation fun()
 ---@field toggle_wrap fun()
 
@@ -406,6 +408,7 @@ function wait_refresh() end
 ---@field leave fun()
 ---@field move_down fun()
 ---@field move_up fun()
+---@field open_comments fun()
 ---@field page_down fun()
 ---@field page_up fun()
 ---@field refresh fun()

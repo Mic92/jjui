@@ -13,6 +13,8 @@ type CommentShow struct {
 	ChangeID string
 	// From, when set, reviews the changes from it to ChangeID instead.
 	From string
+	// File, when set, is the changed file the view opens on.
+	File string
 }
 
 func (CommentShow) isIntent() {}
@@ -82,6 +84,16 @@ func (CommentScrollHorizontal) isIntent() {}
 type CommentTogglePresentation struct{}
 
 func (CommentTogglePresentation) isIntent() {}
+
+//jjui:bind scope=comment action=toggle_line_mode when="comment.has_hunks"
+type CommentToggleLineMode struct{}
+
+func (CommentToggleLineMode) isIntent() {}
+
+//jjui:bind scope=comment action=edit when="comment.can_edit"
+type CommentEdit struct{}
+
+func (CommentEdit) isIntent() {}
 
 //jjui:bind scope=comment action=toggle_wrap
 type CommentToggleWrap struct{}

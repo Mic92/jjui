@@ -41,6 +41,11 @@ type DetailsDiff struct{}
 
 func (DetailsDiff) isIntent() {}
 
+//jjui:bind scope=revisions.details action=open_comments when="revisions.details.on_file"
+type DetailsOpenComments struct{}
+
+func (DetailsOpenComments) isIntent() {}
+
 //jjui:bind scope=revisions.details action=split when="revisions.details.has_selection"
 //jjui:bind scope=revisions.details action=split_parallel set=IsParallel:true when="revisions.details.has_selection"
 type DetailsSplit struct {

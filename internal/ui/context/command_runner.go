@@ -21,6 +21,9 @@ import (
 
 type CommandRunner interface {
 	RunCommandImmediate(args []string) ([]byte, error)
+	// RunCommandRaw is RunCommandImmediate without trimming the output, for
+	// file contents.
+	RunCommandRaw(args []string) ([]byte, error)
 	RunCommandImmediateWithEnv(args []string, env []string) ([]byte, error)
 	RunCommandImmediateWithContext(ctx context.Context, args []string, env []string) ([]byte, error)
 	RunCommandStreaming(ctx context.Context, args []string) (*StreamingCommand, error)
@@ -53,6 +56,16 @@ func (a *MainCommandRunner) RunCommandImmediateWithContext(ctx context.Context, 
 	} else {
 		return bytes.Trim(output, "\n"), nil
 	}
+}
+
+func (a *MainCommandRunner) RunCommandRaw(args []string) ([]byte, error) {
+	c := exec.Command("jj", args...)
+	c.Dir = a.Location
+	output, err := c.Output()
+	if exitError, ok := errors.AsType[*exec.ExitError](err); ok {
+		return nil, stderrError(string(exitError.Stderr))
+	}
+	return output, err
 }
 
 func (a *MainCommandRunner) RunCommandImmediate(args []string) ([]byte, error) {

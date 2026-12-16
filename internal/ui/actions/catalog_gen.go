@@ -120,6 +120,8 @@ func ResolveIntent(scope string, action keybindings.Action, args map[string]any)
 			return intents.CommentCopy{}, true
 		case keybindings.Action("comment.delete"):
 			return intents.CommentDelete{}, true
+		case keybindings.Action("comment.edit"):
+			return intents.CommentEdit{}, true
 		case keybindings.Action("comment.file_picker"):
 			return intents.CommentOpenFilePicker{}, true
 		case keybindings.Action("comment.go_to_bottom"):
@@ -154,6 +156,8 @@ func ResolveIntent(scope string, action keybindings.Action, args map[string]any)
 			return intents.CommentMove{Delta: 1, Select: true}, true
 		case keybindings.Action("comment.select_up"):
 			return intents.CommentMove{Delta: -1, Select: true}, true
+		case keybindings.Action("comment.toggle_line_mode"):
+			return intents.CommentToggleLineMode{}, true
 		case keybindings.Action("comment.toggle_presentation"):
 			return intents.CommentTogglePresentation{}, true
 		case keybindings.Action("comment.toggle_wrap"):
@@ -578,6 +582,8 @@ func ResolveIntent(scope string, action keybindings.Action, args map[string]any)
 			return intents.DetailsNavigate{Delta: 1}, true
 		case keybindings.Action("revisions.details.move_up"):
 			return intents.DetailsNavigate{Delta: -1}, true
+		case keybindings.Action("revisions.details.open_comments"):
+			return intents.DetailsOpenComments{}, true
 		case keybindings.Action("revisions.details.page_down"):
 			return intents.DetailsNavigate{Delta: 1, IsPage: true}, true
 		case keybindings.Action("revisions.details.page_up"):

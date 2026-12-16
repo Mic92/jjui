@@ -35,6 +35,97 @@ type patchFile struct {
 	OldPath string
 	NewPath string
 	Lines   []patchLine
+	Hunks   []patchHunk
+}
+
+// patchHunk is the half-open range [Header, End) of Lines that one hunk
+// covers, starting at its "@@" line.
+type patchHunk struct {
+	Header  int
+	End     int
+	Section string
+	Added   int
+	Removed int
+	// EditLine is where an editor should open for this hunk, on the new side.
+	// A hunk that only removes lines has none of its own, so it is the line
+	// the removal follows and RemovedOnly is set.
+	EditLine    int
+	RemovedOnly bool
+}
+
+// firstChange is the index of the first added or removed line.
+func (h patchHunk) firstChange(lines []patchLine) int {
+	for index := h.Header + 1; index < h.End; index++ {
+		if lines[index].Kind == lineAdded || lines[index].Kind == lineRemoved {
+			return index
+		}
+	}
+	return h.Header
+}
+
+func (f patchFile) hunkAt(index int) int {
+	for hunk := range f.Hunks {
+		if index >= f.Hunks[hunk].Header && index < f.Hunks[hunk].End {
+			return hunk
+		}
+	}
+	return -1
+}
+
+func collectHunks(lines []patchLine) []patchHunk {
+	var hunks []patchHunk
+	for index, line := range lines {
+		if line.Kind == lineHunk {
+			if len(hunks) > 0 {
+				hunks[len(hunks)-1].End = index
+			}
+			hunks = append(hunks, patchHunk{Header: index, Section: hunkSection(line.Raw)})
+		}
+	}
+	if len(hunks) > 0 {
+		hunks[len(hunks)-1].End = len(lines)
+	}
+	for hunk := range hunks {
+		h := &hunks[hunk]
+		_, newStart, _ := parseHunkHeader(lines[h.Header].Raw)
+		lastNew := newStart - 1
+		firstAdded, afterRemoved := 0, -1
+		for _, line := range lines[h.Header+1 : h.End] {
+			switch line.Kind {
+			case lineContext:
+				lastNew = line.NewLine
+			case lineAdded:
+				h.Added++
+				lastNew = line.NewLine
+				if firstAdded == 0 {
+					firstAdded = line.NewLine
+				}
+			case lineRemoved:
+				h.Removed++
+				if afterRemoved < 0 {
+					afterRemoved = lastNew
+				}
+			}
+		}
+		if firstAdded > 0 {
+			h.EditLine = firstAdded
+		} else {
+			h.EditLine = max(afterRemoved, 0)
+			h.RemovedOnly = true
+		}
+	}
+	return hunks
+}
+
+// hunkSection is the text git puts after the ranges of a hunk header, usually
+// the enclosing function.
+func hunkSection(header string) string {
+	rest := strings.TrimPrefix(header, "@@")
+	_, section, ok := strings.Cut(rest, "@@")
+	if !ok {
+		return ""
+	}
+	return strings.TrimSpace(section)
 }
 
 const maxRelatedPairingLines = 128
@@ -139,6 +230,7 @@ func parseGitPatch(content string) []patchFile {
 			}}, files[i].Lines...)
 		}
 		pairChangedBlocks(files[i].Lines)
+		files[i].Hunks = collectHunks(files[i].Lines)
 	}
 	return files
 }

@@ -65,6 +65,12 @@ type Model struct {
 	scrollX         int
 	wrap            bool
 
+	// lineMode moves the cursor by line. Otherwise it moves by hunk and rests
+	// on the first changed line of the hunk it is in.
+	lineMode bool
+	// pending is where the cursor goes once the revision is loaded.
+	pending *position
+
 	editing bool
 	editor  textarea.Model
 
@@ -108,6 +114,19 @@ func NewRange(ctx *appContext.MainContext, from, revision string) *Model {
 	m := New(ctx, revision)
 	m.document.from = from
 	return m
+}
+
+// position names a place in a revision that survives reloading it.
+type position struct {
+	file string
+	hunk int
+}
+
+// OpenOn makes the view start on the changed file at path.
+func (m *Model) OpenOn(path string) {
+	if path != "" {
+		m.pending = &position{file: path}
+	}
 }
 
 func (m *Model) Init() tea.Cmd {
@@ -168,6 +187,13 @@ func (m *Model) QueryState(name string) (any, bool) {
 		return len(m.comments.All()) > 0, true
 	case "can_navigate_revisions":
 		return m.document.from == "", true
+	case "has_hunks":
+		file := m.currentFile()
+		return m.document.presentation == diffPresentation &&
+			file != nil && file.Patch != nil && len(file.Patch.Hunks) > 0, true
+	case "can_edit":
+		file := m.currentFile()
+		return file != nil && !m.document.loading, true
 	}
 	return nil, false
 }
@@ -196,11 +222,29 @@ func (m *Model) HandleIntent(intent intents.Intent) (tea.Cmd, bool) {
 		case intent.HalfPage:
 			delta *= max(m.viewportHeight/2, 1)
 		}
+		if m.hunkMode() {
+			if intent.Select {
+				return nil, true
+			}
+			if !intent.Page && !intent.HalfPage {
+				m.moveHunk(delta)
+				return nil, true
+			}
+		}
 		m.moveCursor(delta, intent.Select)
+		m.snapToHunk()
 		return nil, true
 	case intents.CommentMoveBoundary:
 		m.moveBoundary(intent.Last)
+		m.snapToHunk()
 		return nil, true
+	case intents.CommentToggleLineMode:
+		m.lineMode = !m.lineMode
+		m.selectionAnchor = -1
+		m.snapToHunk()
+		return nil, true
+	case intents.CommentEdit:
+		return m.openEditor(), true
 	case intents.CommentFileNavigate:
 		return m.navigateFile(intent.Delta), true
 	case intents.CommentOpenFilePicker:
@@ -240,6 +284,7 @@ func (m *Model) HandleIntent(intent intents.Intent) (tea.Cmd, bool) {
 			m.startEditorFor(comments[0])
 		case 0:
 			if m.currentCommentable() {
+				m.selectHunkChanges()
 				m.startEditor()
 			}
 		default:
@@ -343,6 +388,7 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		m.document.files = msg.Files
 		m.document.file = 0
 		m.resetPosition()
+		m.restorePosition()
 		if m.focusedCommentID != 0 {
 			return m.jumpToFocusedComment()
 		}
@@ -378,6 +424,8 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 			}
 			return common.OpenTargetPickerWithPayload(revisionPickerPayload{}, pickerSource{items: items})
 		}
+	case editFinishedMsg:
+		return m.editFinished(msg)
 	case fileLoadedMsg:
 		if msg.ChangeID != m.changeID() {
 			return nil
@@ -432,6 +480,7 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		if !m.editing && m.commentable(msg.SourceIndex) {
 			m.cursor = msg.SourceIndex
 			m.selectionAnchor = -1
+			m.snapToHunk()
 			if _, ok := m.focusedCommentAtCursor(); !ok {
 				m.clearFocusedComment()
 			}
@@ -499,6 +548,7 @@ func (m *Model) viewState() commentViewState {
 		comments:        &m.comments,
 		cursor:          m.cursor,
 		selectionAnchor: m.selectionAnchor,
+		hunkMode:        m.hunkMode() && !m.editing,
 		scrollY:         m.scrollY,
 		scrollX:         m.scrollX,
 		wrap:            m.wrap,
@@ -562,6 +612,7 @@ func (m *Model) resizeEditor(viewportWidth int) {
 func (m *Model) cancelEditor() {
 	m.editing = false
 	m.selectionAnchor = -1
+	m.snapToHunk()
 }
 
 func (m *Model) saveEditor() tea.Cmd {
@@ -578,6 +629,7 @@ func (m *Model) saveEditor() tea.Cmd {
 	}
 	m.editing = false
 	m.selectionAnchor = -1
+	m.snapToHunk()
 	m.ensureCursorVisible()
 	return nil
 }
@@ -838,6 +890,8 @@ func (m *Model) jumpToFocusedComment() tea.Cmd {
 		}
 		return intents.Invoke(intents.AddMessage{Text: "Comment location is unavailable"})
 	}
+	// A comment sits on a line, so show the cursor there.
+	m.lineMode = true
 	m.cursor = index
 	m.selectionAnchor = -1
 	m.scrollX = 0
@@ -900,6 +954,7 @@ func (m *Model) resetPosition() {
 	if length := m.sourceLength(); length > 0 && !m.commentable(0) {
 		m.cursor = m.nextCommentable(-1, 1)
 	}
+	m.snapToHunk()
 }
 
 func (m *Model) ensureCursorVisible() {
@@ -913,11 +968,18 @@ func (m *Model) ensureCursorVisible() {
 	if position < 0 {
 		return
 	}
+	end := position
+	if hunk, _ := m.currentHunk(); m.hunkMode() && !m.editing && hunk >= 0 {
+		// Show the whole hunk, or its start when it does not fit.
+		position = slices.IndexFunc(lines, func(line displayLine) bool { return line.HunkNumber == hunk+1 })
+		for end = position; end+1 < len(lines) && lines[end+1].HunkNumber == hunk+1; end++ {
+		}
+	}
+	if end >= m.scrollY+m.viewportHeight {
+		m.scrollY = end - m.viewportHeight + 1
+	}
 	if position < m.scrollY {
 		m.scrollY = position
-	}
-	if position >= m.scrollY+m.viewportHeight {
-		m.scrollY = position - m.viewportHeight + 1
 	}
 	if m.editing && editorStart >= 0 {
 		editorEnd := editorStart

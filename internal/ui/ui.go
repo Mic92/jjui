@@ -654,6 +654,7 @@ func (m *Model) HandleIntent(intent intents.Intent) (tea.Cmd, bool) {
 			return nil, true
 		}
 		model := comment.NewRange(m.context, intent.From, intent.ChangeID)
+		model.OpenOn(intent.File)
 		m.openScreen(model)
 		return model.Init(), true
 	// --- Status ---

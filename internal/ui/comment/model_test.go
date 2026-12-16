@@ -914,15 +914,15 @@ func TestWrappedPatchLinePaintsVisibleRowsDirectly(t *testing.T) {
 	model.scrollY = 1
 
 	display := render.NewDisplayContext()
-	model.ViewRect(display, layout.NewBox(layout.Rect(0, 0, 17, 3)))
-	rendered := test.RenderDisplay(display, 17, 3)
+	model.ViewRect(display, layout.NewBox(layout.Rect(0, 0, 19, 3)))
+	rendered := test.RenderDisplay(display, 19, 3)
 	rows := strings.Split(ansi.Strip(rendered), "\n")
 	require.Len(t, rows, 3)
-	assert.Equal(t, "          │ fghij", strings.TrimRight(rows[1], " "))
-	assert.Equal(t, "          │ klmno", strings.TrimRight(rows[2], " "))
+	assert.Equal(t, "            │ fghij", strings.TrimRight(rows[1], " "))
+	assert.Equal(t, "            │ klmno", strings.TrimRight(rows[2], " "))
 
 	message, handled := display.ProcessMouseEvent(tea.MouseClickMsg{
-		X:      15,
+		X:      17,
 		Y:      1,
 		Button: tea.MouseLeft,
 	})
@@ -936,7 +936,7 @@ func TestWrappedLinesAndCommentsPositionCursorAndScroll(t *testing.T) {
 	model.document.files[0].Patch.Lines[0].Content = "abcdefghijk"
 	model.document.files[0].Patch.Lines[1].Content = "second"
 	model.wrap = true
-	model.viewportWidth = 17
+	model.viewportWidth = 19
 	model.viewportHeight = 2
 	model.cursor = 1
 	model.addComment(Comment{
@@ -950,7 +950,7 @@ func TestWrappedLinesAndCommentsPositionCursorAndScroll(t *testing.T) {
 
 	assert.Equal(t, 4, model.scrollY)
 	display := render.NewDisplayContext()
-	model.ViewRect(display, layout.NewBox(layout.Rect(0, 0, 17, 3)))
+	model.ViewRect(display, layout.NewBox(layout.Rect(0, 0, 19, 3)))
 	cursor := display.Cursor()
 	require.NotNil(t, cursor)
 	assert.Equal(t, 2, cursor.Position.Y)
@@ -970,10 +970,10 @@ func TestHorizontalScrollOnlySlicesPatchContent(t *testing.T) {
 	model.document.files[0].Patch.Lines[0].Content = "abcdefghij"
 	model.scrollX = 5
 
-	rendered := ansi.Strip(test.RenderImmediate(model, 17, 2))
+	rendered := ansi.Strip(test.RenderImmediate(model, 19, 2))
 	rows := strings.Split(rendered, "\n")
 	require.Len(t, rows, 2)
-	assert.Equal(t, "   1    1 │ fghij", strings.TrimRight(rows[1], " "))
+	assert.Equal(t, "     1    1 │ fghij", strings.TrimRight(rows[1], " "))
 }
 
 func TestViewRectResizesEditorBeforeRendering(t *testing.T) {

@@ -204,8 +204,8 @@ bindings = [
     { key = ["m", "space"], action = "revisions.details.toggle_select", scope = "revisions.details", desc = "select" },
     { key = "i", action = "revisions.details.invert_selection", scope = "revisions.details", desc = "invert selection" },
     { key = "`", action = "revisions.details.toggle_tree", scope = "revisions.details", desc = "toggle tree" },
-    # toggle_collapse is only enabled on directories and, being later, wins there
-    { key = "enter", action = "revisions.details.diff", scope = "revisions.details", desc = "diff" },
+    # each is only enabled on its own kind of row
+    { key = "enter", action = "revisions.details.open_comments", scope = "revisions.details", desc = "hunks" },
     { key = "enter", action = "revisions.details.toggle_collapse", scope = "revisions.details", desc = "collapse/expand" },
     { key = "-", action = "revisions.details.collapse_all", scope = "revisions.details", desc = "collapse all" },
     { key = "=", action = "revisions.details.expand_all", scope = "revisions.details", desc = "expand all" },
@@ -388,6 +388,8 @@ bindings = [
     { key = ["right", "l"], action = "diff.right", scope = "diff", desc = "right" },
 
     # comment
+    { key = ["enter", "e"], action = "comment.edit", scope = "comment", desc = "edit" },
+    { key = "a", action = "comment.toggle_line_mode", scope = "comment", desc = "hunks/lines" },
     { key = "c", action = "comment.add", scope = "comment", desc = "comment" },
     { key = "x", action = "comment.delete", scope = "comment", desc = "delete comment" },
     { key = "y", action = "comment.copy", scope = "comment", desc = "copy comments" },

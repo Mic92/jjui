@@ -228,6 +228,15 @@ func (s *Operation) HandleIntent(intent intents.Intent) (tea.Cmd, bool) {
 			output, _ := s.context.RunCommandImmediateWithEnv(jj.Diff(s.revision.GetChangeId(), selected.fileName), s.context.DiffEnv())
 			return intents.DiffShow{Content: string(output), Args: args}
 		}, true
+	case intents.DetailsOpenComments:
+		selected := s.current()
+		if selected == nil || selected.dir {
+			return nil, true
+		}
+		return intents.Invoke(intents.CommentShow{
+			ChangeID: s.revision.GetChangeId(),
+			File:     selected.fileName.Path(),
+		}), true
 	case intents.DetailsSplit:
 		selectedFiles := s.getSelectedFiles(true)
 		if len(selectedFiles) == 0 {
@@ -496,6 +505,9 @@ func (s *Operation) QueryState(name string) (any, bool) {
 	switch name {
 	case "details.has_file":
 		return s.current() != nil, true
+	case "details.on_file":
+		current := s.current()
+		return current != nil && !current.dir, true
 	case "details.on_directory":
 		current := s.current()
 		return current != nil && current.dir && s.showsTree(), true
