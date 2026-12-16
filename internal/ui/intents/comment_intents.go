@@ -85,6 +85,29 @@ type CommentTogglePresentation struct{}
 
 func (CommentTogglePresentation) isIntent() {}
 
+//jjui:bind scope=comment action=toggle_select when="comment.has_hunks"
+type CommentToggleSelect struct{}
+
+func (CommentToggleSelect) isIntent() {}
+
+//jjui:bind scope=comment action=invert_selection when="comment.has_hunks"
+type CommentInvertSelection struct{}
+
+func (CommentInvertSelection) isIntent() {}
+
+//jjui:bind scope=comment action=toggle_range when="comment.has_hunks"
+type CommentToggleRange struct{}
+
+func (CommentToggleRange) isIntent() {}
+
+//jjui:bind scope=comment action=collapse_all set=Collapse:true when="comment.has_hunks"
+//jjui:bind scope=comment action=expand_all when="comment.has_hunks"
+type CommentCollapseAll struct {
+	Collapse bool
+}
+
+func (CommentCollapseAll) isIntent() {}
+
 //jjui:bind scope=comment action=toggle_line_mode when="comment.has_hunks"
 type CommentToggleLineMode struct{}
 

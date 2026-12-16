@@ -114,6 +114,8 @@ func ResolveIntent(scope string, action keybindings.Action, args map[string]any)
 			return intents.Cancel{}, true
 		case keybindings.Action("comment.clear"):
 			return intents.CommentClear{}, true
+		case keybindings.Action("comment.collapse_all"):
+			return intents.CommentCollapseAll{Collapse: true}, true
 		case keybindings.Action("comment.comment_picker"):
 			return intents.CommentOpenCommentPicker{}, true
 		case keybindings.Action("comment.copy"):
@@ -122,6 +124,8 @@ func ResolveIntent(scope string, action keybindings.Action, args map[string]any)
 			return intents.CommentDelete{}, true
 		case keybindings.Action("comment.edit"):
 			return intents.CommentEdit{}, true
+		case keybindings.Action("comment.expand_all"):
+			return intents.CommentCollapseAll{}, true
 		case keybindings.Action("comment.file_picker"):
 			return intents.CommentOpenFilePicker{}, true
 		case keybindings.Action("comment.go_to_bottom"):
@@ -132,6 +136,8 @@ func ResolveIntent(scope string, action keybindings.Action, args map[string]any)
 			return intents.CommentMove{Delta: 1, HalfPage: true}, true
 		case keybindings.Action("comment.half_page_up"):
 			return intents.CommentMove{Delta: -1, HalfPage: true}, true
+		case keybindings.Action("comment.invert_selection"):
+			return intents.CommentInvertSelection{}, true
 		case keybindings.Action("comment.jump_to_child"):
 			return intents.CommentNavigateChild{}, true
 		case keybindings.Action("comment.jump_to_parent"):
@@ -160,6 +166,10 @@ func ResolveIntent(scope string, action keybindings.Action, args map[string]any)
 			return intents.CommentToggleLineMode{}, true
 		case keybindings.Action("comment.toggle_presentation"):
 			return intents.CommentTogglePresentation{}, true
+		case keybindings.Action("comment.toggle_range"):
+			return intents.CommentToggleRange{}, true
+		case keybindings.Action("comment.toggle_select"):
+			return intents.CommentToggleSelect{}, true
 		case keybindings.Action("comment.toggle_wrap"):
 			return intents.CommentToggleWrap{}, true
 		}

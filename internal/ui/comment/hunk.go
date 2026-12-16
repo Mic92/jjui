@@ -110,3 +110,61 @@ func (m *Model) reload() tea.Cmd {
 	}
 	return cmd
 }
+
+// toggleSelect checks what the cursor is on and moves on, as checking a file
+// in the details view does.
+func (m *Model) toggleSelect() {
+	file := m.currentFile()
+	_, hunk := m.currentHunk()
+	if file == nil || hunk == nil {
+		return
+	}
+	if m.hunkMode() {
+		m.checks.toggle(file, hunk.Header, hunk.End)
+		m.moveHunk(1)
+		return
+	}
+	start, end := m.cursor, m.cursor
+	if m.selectionAnchor >= 0 {
+		start, end = min(m.selectionAnchor, m.cursor), max(m.selectionAnchor, m.cursor)
+	}
+	m.checks.toggle(file, start, end+1)
+	m.endRange()
+	m.cursor = end
+	m.moveCursor(1, false)
+}
+
+// toggleRange starts a selection that moving the cursor extends, or ends it.
+func (m *Model) toggleRange() {
+	if m.rangeMode && m.selectionAnchor >= 0 {
+		m.endRange()
+		return
+	}
+	m.lineMode = true
+	m.collapsed = false
+	m.rangeMode = true
+	m.selectionAnchor = m.cursor
+	m.ensureCursorVisible()
+}
+
+func (m *Model) endRange() {
+	m.rangeMode = false
+	m.selectionAnchor = -1
+}
+
+func (m *Model) setCollapsed(collapsed bool) {
+	m.collapsed = collapsed
+	if collapsed {
+		m.lineMode = false
+		m.endRange()
+		m.snapToHunk()
+	}
+	m.ensureCursorVisible()
+}
+
+func plural(count int, noun string) string {
+	if count == 1 {
+		return noun
+	}
+	return noun + "s"
+}

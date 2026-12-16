@@ -1,6 +1,9 @@
 package comment
 
 import (
+	"crypto/sha1"
+	"encoding/hex"
+	"fmt"
 	"strconv"
 	"strings"
 	"unicode"
@@ -41,8 +44,11 @@ type patchFile struct {
 // patchHunk is the half-open range [Header, End) of Lines that one hunk
 // covers, starting at its "@@" line.
 type patchHunk struct {
-	Header  int
-	End     int
+	Header int
+	End    int
+	// Key names the hunk by what it changes rather than where it is, so it
+	// stays the same when the file is reloaded with other hunks gone or new.
+	Key     string
 	Section string
 	Added   int
 	Removed int
@@ -85,8 +91,18 @@ func collectHunks(lines []patchLine) []patchHunk {
 	if len(hunks) > 0 {
 		hunks[len(hunks)-1].End = len(lines)
 	}
+	seen := make(map[string]int)
 	for hunk := range hunks {
 		h := &hunks[hunk]
+		digest := sha1.New()
+		for _, line := range lines[h.Header+1 : h.End] {
+			digest.Write([]byte(line.Raw))
+			digest.Write([]byte{'\n'})
+		}
+		content := hex.EncodeToString(digest.Sum(nil))
+		// Identical hunks in one file are told apart by their order.
+		h.Key = fmt.Sprintf("%s#%d", content, seen[content])
+		seen[content]++
 		_, newStart, _ := parseHunkHeader(lines[h.Header].Raw)
 		lastNew := newStart - 1
 		firstAdded, afterRemoved := 0, -1

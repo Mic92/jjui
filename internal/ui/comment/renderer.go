@@ -73,6 +73,8 @@ type displayLineCacheKey struct {
 	comments       *commentStore
 	sourceVersion  uint64
 	commentVersion uint64
+	checkVersion   uint64
+	collapsed      bool
 	presentation   presentation
 	loading        bool
 	width          int
@@ -93,6 +95,8 @@ type commentViewState struct {
 	cursor             int
 	selectionAnchor    int
 	hunkMode           bool
+	collapsed          bool
+	checks             *checkStore
 	scrollY            int
 	scrollX            int
 	wrap               bool
@@ -261,12 +265,30 @@ func (r *commentRenderer) renderHeader(
 		Styled(fmt.Sprintf("file %d/%d", fileNumber, len(state.document.files)), dimmedStyle).
 		Styled(" · ", dimmedStyle).
 		Styled(cursorSummary(state), dimmedStyle).
+		Styled(checkSummary(state), checkedStyle()).
 		Styled(fmt.Sprintf("%d comments", state.comments.countRevision(changeID)), dimmedStyle).
 		Styled(" │ ", dimmedStyle).
 		Styled(shortRevision(changeID), changeIDStyle).
 		Styled(" · ", dimmedStyle).
 		Styled(description, textStyle).
 		Done()
+}
+
+func checkedStyle() style.Style {
+	return theme.DefaultPalette.Get("revisions", "", "checked", false)
+}
+
+// checkSummary counts the checked hunks, here and in the other files.
+func checkSummary(state commentViewState) string {
+	file := state.document.currentFile()
+	if state.checks == nil || state.checks.empty() || file == nil {
+		return ""
+	}
+	summary := fmt.Sprintf("%d checked", state.checks.hunks(file.Path))
+	if hunks, files := state.checks.elsewhere(file.Path); hunks > 0 {
+		summary += fmt.Sprintf(" + %d in %d other %s", hunks, files, plural(files, "file"))
+	}
+	return summary + " · "
 }
 
 // cursorSummary says what the cursor moves by and where it is.
@@ -304,6 +326,8 @@ func (r *commentRenderer) buildDisplayLines(
 		comments:       state.comments,
 		sourceVersion:  state.sourceVersion,
 		commentVersion: state.comments.version,
+		checkVersion:   state.checks.version,
+		collapsed:      state.collapsed,
 		presentation:   state.document.presentation,
 		loading:        state.document.loading,
 		width:          width,
@@ -370,10 +394,18 @@ func (r *commentRenderer) buildDiffLines(
 	for index, line := range file.Patch.Lines {
 		if line.Kind == lineHunk {
 			hunkNumber = file.Patch.hunkAt(index) + 1
+			header := r.renderHunkHeader(state, file, hunkNumber, index, width)
+			if state.collapsed {
+				lines = append(lines, header[0])
+				continue
+			}
 			if len(lines) > 0 {
 				lines = append(lines, displayLine{SourceIndex: -1})
 			}
-			lines = append(lines, r.renderHunkHeader(file.Patch, hunkNumber, index, width)...)
+			lines = append(lines, header...)
+			continue
+		}
+		if state.collapsed && hunkNumber > 0 {
 			continue
 		}
 		start := len(lines)
@@ -384,12 +416,18 @@ func (r *commentRenderer) buildDiffLines(
 		case lineRemoved:
 			backgroundRole = "deleted"
 		}
-		for _, rendered := range r.renderPatchLine(state, file.Path, line, width) {
+		checked := false
+		if key, ok := file.Patch.lineKey(index); ok {
+			checked = state.checks.has(file.Path, key)
+		}
+		for row, rendered := range r.renderPatchLine(state, file.Path, line, width) {
 			rendered.SourceIndex = index
 			rendered.BackgroundRole = backgroundRole
+			if checked && row == 0 {
+				rendered.Gutter = checkedStyle().Render("✓")
+			}
 			lines = append(lines, rendered)
 		}
-
 		for _, comment := range comments {
 			if comment.NewLines.End > 0 && comment.NewLines.End == line.NewLine ||
 				comment.NewLines.End == 0 && comment.OldLines.End == line.OldLine {
@@ -409,9 +447,22 @@ func (r *commentRenderer) buildDiffLines(
 
 // renderHunkHeader is the title of a hunk: its position, where it is in the
 // file and what it changes, with a rule below.
-func (r *commentRenderer) renderHunkHeader(patch *patchFile, number, index, width int) []displayLine {
+func (r *commentRenderer) renderHunkHeader(
+	state commentViewState,
+	file fileItem,
+	number, index, width int,
+) []displayLine {
+	patch := file.Patch
 	hunk := patch.Hunks[number-1]
 	titleStyle := theme.DefaultPalette.Get("comment", "", "title", false)
+	box := "[ ] "
+	if checked, total := state.checks.checkedIn(&file, hunk.Header, hunk.End); checked > 0 {
+		box = "[~] "
+		if checked == total {
+			box = "[x] "
+		}
+		titleStyle = checkedStyle()
+	}
 	dimmedStyle := theme.DefaultPalette.Get("comment", "", "dimmed", false)
 	addedStyle := theme.DefaultPalette.Get("", "", "added", false)
 	deletedStyle := theme.DefaultPalette.Get("", "", "deleted", false)
@@ -423,7 +474,7 @@ func (r *commentRenderer) renderHunkHeader(patch *patchFile, number, index, widt
 	case hunk.RemovedOnly:
 		where = fmt.Sprintf("after line %d", hunk.EditLine)
 	}
-	title := fmt.Sprintf("%d/%d  %s", number, len(patch.Hunks), where)
+	title := fmt.Sprintf("%s%d/%d  %s", box, number, len(patch.Hunks), where)
 	if hunk.Section != "" {
 		title += " · " + hunk.Section
 	}

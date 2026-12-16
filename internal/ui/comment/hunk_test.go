@@ -38,6 +38,10 @@ func TestParseGitPatchCollectsHunks(t *testing.T) {
 	require.Len(t, files, 1)
 	hunks := files[0].Hunks
 	require.Len(t, hunks, 3)
+	assert.NotEqual(t, hunks[0].Key, hunks[1].Key)
+	for hunk := range hunks {
+		hunks[hunk].Key = ""
+	}
 
 	assert.Equal(t, patchHunk{Header: 0, End: 5, Added: 1, EditLine: 2}, hunks[0])
 	assert.Equal(t, patchHunk{
@@ -127,10 +131,10 @@ func TestHunkTitleSaysWhereItIsAndWhatItChanges(t *testing.T) {
 	rows := strings.Split(ansi.Strip(test.RenderImmediate(model, 50, 12)), "\n")
 
 	assert.Contains(t, rows[0], "hunk 1/3")
-	assert.Equal(t, "┃ 1/3  line 2"+strings.Repeat(" ", 35)+"+1", rows[1])
+	assert.Equal(t, "┃ [ ] 1/3  line 2"+strings.Repeat(" ", 31)+"+1", rows[1])
 	assert.True(t, strings.HasPrefix(rows[3], "┃    1    1 │ one"), rows[3])
 	assert.Equal(t, "", strings.TrimSpace(rows[7]), "hunks are set apart")
-	assert.Equal(t, "  2/3  after line 11 · func place() {"+strings.Repeat(" ", 11)+"-1", rows[8])
+	assert.Equal(t, "  [ ] 2/3  after line 11 · func place() {"+strings.Repeat(" ", 7)+"-1", rows[8])
 }
 
 func TestOpenOnStartsAtTheGivenFile(t *testing.T) {
@@ -165,4 +169,112 @@ func TestEditTargetIsAReadOnlyCopyWhenTheFileOnDiskDiffers(t *testing.T) {
 	info, err := os.Stat(target.Path)
 	require.NoError(t, err)
 	assert.Zero(t, info.Mode().Perm()&0o222, "nobody should edit a copy by mistake")
+}
+
+func renderedRows(model *Model, width, height int) []string {
+	rows := strings.Split(ansi.Strip(test.RenderImmediate(model, width, height)), "\n")
+	for row := range rows {
+		rows[row] = strings.TrimRight(rows[row], " ")
+	}
+	return rows
+}
+
+func TestSpaceChecksTheHunkAndMovesOn(t *testing.T) {
+	model := hunkTestModel(t)
+	model.HandleIntent(intents.CommentToggleSelect{})
+
+	assert.Equal(t, 7, model.cursor, "moves to the next hunk like checking a file does")
+	rows := renderedRows(model, 50, 12)
+	assert.Contains(t, rows[0], "1 checked")
+	assert.True(t, strings.HasPrefix(rows[1], "  [x] 1/3"), rows[1])
+	assert.Equal(t, "          2 ✓ added", rows[4])
+
+	model.HandleIntent(intents.CommentMove{Delta: -1})
+	model.HandleIntent(intents.CommentToggleSelect{})
+	assert.True(t, model.checks.empty(), "space on a checked hunk unchecks it")
+}
+
+func TestRangeChecksOnlyItsChangedLines(t *testing.T) {
+	model := hunkTestModel(t)
+	model.goToHunk(2)
+	// The last hunk is: context, removed, added, context.
+	model.HandleIntent(intents.CommentToggleRange{})
+	assert.True(t, model.lineMode, "a range is made of lines")
+	model.HandleIntent(intents.CommentMove{Delta: 1})
+	model.HandleIntent(intents.CommentMove{Delta: 1})
+	model.HandleIntent(intents.CommentToggleSelect{})
+
+	file := model.currentFile()
+	checked, total := model.checks.checkedIn(file, 10, 15)
+	assert.Equal(t, 2, checked)
+	assert.Equal(t, 2, total)
+	assert.Equal(t, -1, model.selectionAnchor, "the range ends once it is checked")
+
+	model.HandleIntent(intents.CommentToggleLineMode{})
+	model.goToHunk(2)
+	model.HandleIntent(intents.CommentToggleLineMode{})
+	model.HandleIntent(intents.CommentToggleSelect{})
+	rows := renderedRows(model, 50, 30)
+	assert.True(t, strings.Contains(strings.Join(rows, "\n"), "[~] 3/3"), "one of two lines is a partial check")
+}
+
+func TestInvertChecksTheWholeFileWhenNothingIsChecked(t *testing.T) {
+	model := hunkTestModel(t)
+	model.HandleIntent(intents.CommentInvertSelection{})
+	assert.Equal(t, 3, model.checks.hunks("a.go"))
+
+	model.HandleIntent(intents.CommentFileNavigate{Delta: 1})
+	model.HandleIntent(intents.CommentToggleSelect{})
+	rows := renderedRows(model, 80, 5)
+	assert.Contains(t, rows[0], "1 checked + 3 in 1 other file")
+}
+
+func TestEscClearsChecksBeforeItClosesTheView(t *testing.T) {
+	model := hunkTestModel(t)
+	model.HandleIntent(intents.CommentToggleSelect{})
+
+	cmd, _ := model.HandleIntent(intents.Cancel{})
+	assert.Nil(t, cmd)
+	assert.True(t, model.checks.empty())
+
+	cmd, _ = model.HandleIntent(intents.Cancel{})
+	assert.NotNil(t, cmd, "now it closes")
+}
+
+func TestCollapsedShowsOnlyTitlesAndStillChecks(t *testing.T) {
+	model := hunkTestModel(t)
+	model.HandleIntent(intents.CommentCollapseAll{Collapse: true})
+	model.HandleIntent(intents.CommentMove{Delta: 1})
+	model.HandleIntent(intents.CommentToggleSelect{})
+
+	rows := renderedRows(model, 50, 6)
+	assert.True(t, strings.HasPrefix(rows[1], "  [ ] 1/3"), rows[1])
+	assert.True(t, strings.HasPrefix(rows[2], "  [x] 2/3"), rows[2])
+	assert.True(t, strings.HasPrefix(rows[3], "┃ [ ] 3/3"), rows[3])
+
+	model.HandleIntent(intents.CommentCollapseAll{})
+	assert.Len(t, renderedRows(model, 50, 30), 30)
+	assert.Contains(t, strings.Join(renderedRows(model, 50, 30), "\n"), "│ twelve")
+}
+
+func TestChecksSurviveAReloadUnlessTheirHunkChanged(t *testing.T) {
+	model := hunkTestModel(t)
+	model.HandleIntent(intents.CommentInvertSelection{})
+
+	// The first hunk is gone and the last one reads differently.
+	reloaded := patchFiles(parseGitPatch(`diff --git a/a.go b/a.go
+--- a/a.go
++++ b/a.go
+@@ -9,4 +9,3 @@ func place() {
+ ten
+-eleven
+ twelve
+ thirteen
+@@ -19,3 +18,3 @@ func names() {
+ twenty
+-old
++newer
+ last`))
+	assert.Equal(t, 2, model.checks.prune(reloaded))
+	assert.Equal(t, 1, model.checks.hunks("a.go"), "the hunk that only moved keeps its check")
 }

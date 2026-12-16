@@ -68,6 +68,11 @@ type Model struct {
 	// lineMode moves the cursor by line. Otherwise it moves by hunk and rests
 	// on the first changed line of the hunk it is in.
 	lineMode bool
+	// rangeMode makes moving the cursor extend the selection.
+	rangeMode bool
+	// collapsed shows every hunk as its title only.
+	collapsed bool
+	checks    checkStore
 	// pending is where the cursor goes once the revision is loaded.
 	pending *position
 
@@ -208,6 +213,14 @@ func (m *Model) HandleIntent(intent intents.Intent) (tea.Cmd, bool) {
 			m.cancelEditor()
 			return nil, true
 		}
+		if m.selectionAnchor >= 0 {
+			m.endRange()
+			return nil, true
+		}
+		if !m.checks.empty() {
+			m.checks.clear()
+			return nil, true
+		}
 		return common.Close, true
 	case intents.CommentEditorCancel:
 		m.cancelEditor()
@@ -231,8 +244,21 @@ func (m *Model) HandleIntent(intent intents.Intent) (tea.Cmd, bool) {
 				return nil, true
 			}
 		}
-		m.moveCursor(delta, intent.Select)
+		m.rangeMode = m.rangeMode && m.selectionAnchor >= 0
+		m.moveCursor(delta, intent.Select || m.rangeMode)
 		m.snapToHunk()
+		return nil, true
+	case intents.CommentToggleSelect:
+		m.toggleSelect()
+		return nil, true
+	case intents.CommentInvertSelection:
+		m.checks.invert(m.currentFile())
+		return nil, true
+	case intents.CommentToggleRange:
+		m.toggleRange()
+		return nil, true
+	case intents.CommentCollapseAll:
+		m.setCollapsed(intent.Collapse)
 		return nil, true
 	case intents.CommentMoveBoundary:
 		m.moveBoundary(intent.Last)
@@ -240,8 +266,10 @@ func (m *Model) HandleIntent(intent intents.Intent) (tea.Cmd, bool) {
 		return nil, true
 	case intents.CommentToggleLineMode:
 		m.lineMode = !m.lineMode
-		m.selectionAnchor = -1
+		m.collapsed = false
+		m.endRange()
 		m.snapToHunk()
+		m.ensureCursorVisible()
 		return nil, true
 	case intents.CommentEdit:
 		return m.openEditor(), true
@@ -284,6 +312,7 @@ func (m *Model) HandleIntent(intent intents.Intent) (tea.Cmd, bool) {
 			m.startEditorFor(comments[0])
 		case 0:
 			if m.currentCommentable() {
+				m.collapsed = false
 				m.selectHunkChanges()
 				m.startEditor()
 			}
@@ -376,6 +405,9 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 			return intents.Invoke(intents.AddMessage{Text: msg.Err.Error()})
 		}
 		if pendingLoad {
+			if msg.ChangeID != m.document.revision {
+				m.checks.clear()
+			}
 			m.document.revision = msg.ChangeID
 		}
 		m.document.description = msg.Description
@@ -389,13 +421,18 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		m.document.file = 0
 		m.resetPosition()
 		m.restorePosition()
+		var cmds []tea.Cmd
+		if dropped := m.checks.prune(msg.Files); dropped > 0 {
+			cmds = append(cmds, intents.Invoke(intents.AddMessage{
+				Text: fmt.Sprintf("%d checked %s changed and lost the check", dropped, plural(dropped, "hunk")),
+			}))
+		}
 		if m.focusedCommentID != 0 {
-			return m.jumpToFocusedComment()
+			cmds = append(cmds, m.jumpToFocusedComment())
+		} else if m.document.presentation == filePresentation {
+			cmds = append(cmds, m.loadCurrentFile())
 		}
-		if m.document.presentation == filePresentation {
-			return m.loadCurrentFile()
-		}
-		return nil
+		return tea.Batch(cmds...)
 	case revisionTargetsLoadedMsg:
 		if msg.RequestID == 0 || msg.RequestID != m.revisionTargetsRequestID || msg.ChangeID != m.changeID() {
 			return nil
@@ -549,6 +586,8 @@ func (m *Model) viewState() commentViewState {
 		cursor:          m.cursor,
 		selectionAnchor: m.selectionAnchor,
 		hunkMode:        m.hunkMode() && !m.editing,
+		collapsed:       m.collapsed && m.hunkMode() && !m.editing,
+		checks:          &m.checks,
 		scrollY:         m.scrollY,
 		scrollX:         m.scrollX,
 		wrap:            m.wrap,
@@ -965,14 +1004,17 @@ func (m *Model) ensureCursorVisible() {
 	position := slices.IndexFunc(lines, func(line displayLine) bool {
 		return line.SourceIndex == m.cursor
 	})
+	if hunk, _ := m.currentHunk(); m.hunkMode() && !m.editing && hunk >= 0 {
+		// Show the whole hunk, or its start when it does not fit.
+		position = slices.IndexFunc(lines, func(line displayLine) bool { return line.HunkNumber == hunk+1 })
+	}
 	if position < 0 {
 		return
 	}
 	end := position
-	if hunk, _ := m.currentHunk(); m.hunkMode() && !m.editing && hunk >= 0 {
-		// Show the whole hunk, or its start when it does not fit.
-		position = slices.IndexFunc(lines, func(line displayLine) bool { return line.HunkNumber == hunk+1 })
-		for end = position; end+1 < len(lines) && lines[end+1].HunkNumber == hunk+1; end++ {
+	if m.hunkMode() && !m.editing {
+		for end+1 < len(lines) && lines[end+1].HunkNumber == lines[position].HunkNumber {
+			end++
 		}
 	}
 	if end >= m.scrollY+m.viewportHeight {
